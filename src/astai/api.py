@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException
 from astai import __version__
 from astai.engine import calculate_chart
 from astai.engine.astronomy import EphemerisUnavailableError
+from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.models import BirthData, ChartResponse
 
 app = FastAPI(
@@ -37,3 +38,8 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
             status_code=500,
             detail="Chart calculation failed. No astrological values were guessed.",
         ) from exc
+
+
+@app.post("/v1/chart/snapshot", response_model=ChartSnapshot)
+def chart_snapshot(payload: SnapshotRequest) -> ChartSnapshot:
+    return project_snapshot(chart_calculate(payload.birth), payload.as_of)

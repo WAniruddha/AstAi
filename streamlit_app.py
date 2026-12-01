@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import datetime, timezone
 
 import streamlit as st
 
 from astai.engine import calculate_chart
+from astai.evidence import ProductBirthData, project_snapshot
 from astai.india_places import find_india_place, india_states, places_for_state
 from astai.models import BirthData, ChartResponse
 from astai.presentation import lagna_house_rows, planetary_position_rows
@@ -55,7 +56,7 @@ def _birth_controls() -> None:
     name = st.text_input("Name", value="")
     dob = st.date_input(
         "Date of birth",
-        value=date(1990, 1, 1),
+        value=None,
         min_value=min_dob,
         max_value=max_dob,
         format="DD/MM/YYYY",
@@ -63,7 +64,7 @@ def _birth_controls() -> None:
     )
     tob = st.time_input(
         "Time of birth",
-        value=time(12, 0, 0),
+        value=None,
         step=1,
         help="Enter the recorded birth time as accurately as available, including seconds when known.",
     )
@@ -73,18 +74,19 @@ def _birth_controls() -> None:
     state = st.selectbox("State / Union Territory", states, index=state_index)
     state_places = places_for_state(state)
     place_names = [place.name for place in state_places]
-    default_place_index = (
-        place_names.index("Pune")
-        if state == "Maharashtra" and "Pune" in place_names
-        else 0
-    )
     place_name = st.selectbox(
         "City / town",
         place_names,
-        index=default_place_index,
+        index=None,
         key=f"birth_place_{state}",
         help="Type while this list is open to filter the built-in India place catalog.",
     )
+    stored_chart = st.session_state.get("astai_chart")
+    if place_name is None:
+        st.info("Choose a city or town to resolve the birth coordinates.")
+        if stored_chart is not None:
+            st.warning("Birth place is incomplete. The displayed chart is the last confirmed calculation.")
+        return
     selected_place = find_india_place(state, place_name)
 
     st.caption(
@@ -112,7 +114,7 @@ def _birth_controls() -> None:
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
-        key=f"latitude_{state}_{place_name}",
+        key=f"latitude_{state}_{place_name}_{exact_coordinates}",
         help="Decimal degrees, India-only product range.",
     )
     longitude = lon_col.number_input(
@@ -123,7 +125,7 @@ def _birth_controls() -> None:
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
-        key=f"longitude_{state}_{place_name}",
+        key=f"longitude_{state}_{place_name}_{exact_coordinates}",
         help="Decimal degrees, India-only product range.",
     )
     elevation = st.number_input(
@@ -134,13 +136,15 @@ def _birth_controls() -> None:
         step=1.0,
         format="%.1f",
         disabled=not exact_coordinates,
-        key=f"elevation_{state}_{place_name}",
+        key=f"elevation_{state}_{place_name}_{exact_coordinates}",
         help="Optional exact elevation. The default city calculation uses 0 m.",
     )
     timezone_name = selected_place.timezone
+    coordinate_source = "manual_override" if exact_coordinates else "city_reference"
     st.caption(
-        "The city reference coordinates are used automatically. "
-        "Exact-coordinate override is optional."
+        f"Confirm on calculation: {selected_place.label} · {latitude:.6f}°, "
+        f"{longitude:.6f}° · {elevation:g} m · {timezone_name} "
+        f"({coordinate_source.replace('_', ' ')})."
     )
 
     with st.expander("Advanced calculation settings"):
@@ -179,8 +183,15 @@ def _birth_controls() -> None:
         )
         st.caption(f"Runtime: {runtime.mode}. Ephemeris policy is selected automatically.")
 
-    current_request = BirthData(
-        name=name or None,
+    if not name.strip() or dob is None or tob is None:
+        st.info("Enter a name or alias, date of birth and recorded time to calculate.")
+        if stored_chart is not None:
+            st.warning("Birth details are incomplete. The displayed chart is the last confirmed calculation.")
+        return
+
+    st.caption(f"Birth details to confirm: {name.strip()} · {dob:%d/%m/%Y} · {tob:%H:%M:%S}")
+    current_request = ProductBirthData(
+        name=name,
         place_name=selected_place.label,
         date_of_birth=dob,
         time_of_birth=tob,
@@ -195,10 +206,9 @@ def _birth_controls() -> None:
         include_outer_planets=True,
         ephemeris_policy=runtime.policy,
     )
-    current_signature = calculation_request_signature(current_request)
+    current_signature = (calculation_request_signature(current_request), coordinate_source)
     st.session_state["astai_draft_signature"] = current_signature
 
-    stored_chart = st.session_state.get("astai_chart")
     stored_signature = st.session_state.get("astai_chart_request_signature")
     if stored_chart is not None and stored_signature != current_signature:
         st.warning(
@@ -219,6 +229,7 @@ def _birth_controls() -> None:
             st.error(f"Calculation failed: {exc}")
         else:
             st.session_state["astai_chart"] = calculated_chart
+            st.session_state["astai_coordinate_source"] = coordinate_source
             st.session_state["astai_chart_request_signature"] = current_signature
             # Only an actual calculation refreshes the full result area.
             st.rerun()
@@ -246,7 +257,7 @@ m2.metric(
 m3.metric("Ayanamsa", f"{chart.metadata.ayanamsa_degrees:.8f}°")
 m4.metric("Backend", chart.metadata.actual_ephemeris_backend.upper())
 st.caption(
-    f"Calculated place: {chart.input.place_name} · "
+    f"Calculated for {chart.input.name} · {chart.input.date_of_birth} · {chart.input.time_of_birth} · {chart.input.place_name} · "
     f"lat {chart.input.latitude:.6f}°, lon {chart.input.longitude:.6f}° · "
     f"{chart.input.timezone}"
 )
@@ -265,6 +276,7 @@ st.caption(
     dasha_tab,
     cusps_tab,
     audit_tab,
+    evidence_tab,
 ) = st.tabs(
     [
         "Planetary positions",
@@ -276,6 +288,7 @@ st.caption(
         "Vimshottari",
         "Placidus cusps",
         "Audit",
+        "Career evidence",
     ]
 )
 
@@ -696,3 +709,36 @@ with audit_tab:
     st.code(chart.metadata.calculation_fingerprint, language=None)
     with st.expander("Raw reusable chart JSON"):
         st.json(chart.model_dump(mode="json"))
+
+
+with evidence_tab:
+    st.session_state.setdefault("astai_analysis_time", datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    instant_text = st.text_input(
+        "Analysis instant (ISO 8601 with UTC offset)", key="astai_analysis_time",
+    )
+    try:
+        instant = datetime.fromisoformat(instant_text)
+        snapshot = project_snapshot(chart, instant, st.session_state.get("astai_coordinate_source", "caller_supplied"))
+    except ValueError as exc:
+        st.error(f"Cannot project career evidence: {exc}")
+    else:
+        st.caption(f"{snapshot.schema_version} · {snapshot.as_of.isoformat()} · {snapshot.coordinate_source}")
+        houses = [
+            {"House": key, "Sign": fact.value.sign, "Lord": fact.value.lord,
+             "Occupants": ", ".join(fact.value.occupants) or "Empty"}
+            for key, fact in snapshot.facts.items() if fact.units == "house"
+        ]
+        st.table(houses)
+        for level in ("MD", "AD", "PD"):
+            fact = snapshot.facts.get(f"vimshottari.{level}")
+            if fact:
+                period = fact.value
+                st.write(f"{level}: {period.lord} · {period.start.isoformat()} to {period.end.isoformat()}")
+        st.json({key: fact.model_dump(mode="json") for key, fact in snapshot.facts.items()}, expanded=False)
+        st.write("Unavailable evidence")
+        for key, omission in snapshot.omissions.items():
+            st.caption(f"{key} · {omission.reason}")
+        st.download_button(
+            "Download evidence snapshot", snapshot.model_dump_json(),
+            file_name="chart-snapshot.json", mime="application/json",
+        )
