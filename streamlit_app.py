@@ -71,6 +71,8 @@ def _birth_controls() -> None:
     if place_name is None:
         st.info("Choose a city or town to resolve the birth coordinates.")
         if stored_chart is not None:
+            # F2 review: reopening a saved chart also reaches this empty-draft branch.
+            # See the two-revision walkthrough in docs/plan/README.md.
             st.warning("Birth place is incomplete. The displayed chart is the last confirmed calculation.")
         return
     selected_place = find_india_place(state, place_name)

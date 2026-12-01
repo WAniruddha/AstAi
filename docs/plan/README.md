@@ -4,7 +4,21 @@ Planning baseline: 1 December 2026, origin/main at 02abeb4. Start with an India-
 
 [Sample review and calculation coverage](coverage.md) · [System design and verification](design.md) · [Feature prompts in execution order](feature-prompts.md) · [Provider and retrieval research](research.md)
 
-## Where we left off
+## F2 handoff · paused 2 December 2026
+
+Resume on `feat/private-report-store`. The accepted F1 commit on `main` is `d74561f`. F2 implementation and visual review used `53d1e60`. **Final owner approval to merge F2 into main is pending.** Keep follow-up work on the feature branch and wait for the owner to resume before starting further development.
+
+At the pause, 96 tests passed and the Python 3.11 branch CI passed. The visual review reran 16 focused checks. Firefox reopened a fictional chart, downloaded a matching snapshot, and deleted the saved revision. [CI run](https://github.com/WAniruddha/AstAi/actions/runs/46712302928) · [Storage and recovery walkthrough](../PRIVATE_STORE.md)
+
+**Pick up with the two-revision walkthrough.** Save the same fictional alias with two birth times a minute apart, lock the library, reopen it with its recovery key, export one revision, and delete one. Check that the intended revision survives. Use the walkthrough to decide which UX changes to make:
+
+- A successful reopen displays the correct saved chart beside a blank intake form and an incomplete-birthplace warning. Inspect the sidebar birth controls in `streamlit_app.py`.
+- The saved revision picker displays an opaque ID and expiry. Check whether the user can identify the intended birth time before opening, exporting or deleting it. Deletion acts on the first click. The library controls are in `src/astai/private_ui.py`.
+- At a 500 px viewport the library sits behind the sidebar chevron. Check whether a first-time user can find it.
+
+If the local review instance has stopped, launch an isolated copy from this branch with `ASTAI_STORE_DIR="$(mktemp -d)/library" streamlit run streamlit_app.py --server.port 8502`. After any approved edits, rerun `python -m pytest -q`, repeat the walkthrough, and request the owner's merge decision before proceeding to F3.
+
+## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.
 
