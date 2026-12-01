@@ -1,0 +1,7 @@
+[storage]
+session_idle_minutes = 30
+saved_days = 30
+lease_seconds = 120
+max_attempts = 3
+job_lifetime_minutes = 60
+cleanup_seconds = 60

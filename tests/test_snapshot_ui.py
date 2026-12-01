@@ -13,7 +13,7 @@ def test_confirm_override_stale_result_and_running_period(monkeypatch):
     assert ui.number_input(key="longitude_Maharashtra_Pune_False").disabled
     ui.date_input[0].set_value(date(2000, 2, 29))
     ui.time_input[0].set_value(time(0, 0, 1)).run()
-    assert not ui.button
+    assert not any(b.label in ("Calculate Kundali", "Recalculate Kundali") for b in ui.button)
     assert any("Enter a name" in item.value for item in ui.info)
     ui.sidebar.text_input[0].input("Pilot A").run()
     ui.button[0].click().run()
@@ -42,5 +42,5 @@ def test_confirm_override_stale_result_and_running_period(monkeypatch):
     ui.checkbox(key="exact_coordinates_Maharashtra_Pune").uncheck().run()
     assert ui.number_input(key="latitude_Maharashtra_Pune_False").value == 18.5204
     ui.sidebar.text_input[0].input(" ").run()
-    assert not ui.button
+    assert not any(b.label in ("Calculate Kundali", "Recalculate Kundali") for b in ui.button)
     assert any("incomplete" in item.value for item in ui.warning)

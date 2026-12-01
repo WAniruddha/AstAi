@@ -1,5 +1,8 @@
 # AstAi
 
+For the local pilot's save, reopen, export and deletion workflow, see [Private report store](docs/PRIVATE_STORE.md).
+
+
 AstAi is being built as a **deterministic, auditable Jyotisha calculation engine first**, with knowledge/RAG and LLM interpretation layered on top later.
 
 ## Calculator v0.5.1

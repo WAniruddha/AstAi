@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 import streamlit as st
 
 from astai.engine import calculate_chart
-from astai.evidence import ProductBirthData, project_snapshot
+from astai.evidence import ProductBirthData
+from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
+from astai.storage_config import storage_config, storage_directory
 from astai.india_places import find_india_place, india_states, places_for_state
-from astai.models import BirthData, ChartResponse
 from astai.presentation import lagna_house_rows, planetary_position_rows
 from astai.product_inputs import (
     D7_METHOD_OPTIONS,
@@ -19,6 +20,9 @@ from astai.product_inputs import (
 )
 
 st.set_page_config(page_title="AstAi Calculator", page_icon="🪐", layout="wide")
+private_config = storage_config()
+private_directory = storage_directory()
+session_guard(private_directory, private_config)
 st.title("AstAi · Professional Kundali Calculator Lab")
 st.caption(
     "India-first birth input. Deterministic calculation remains separate from interpretation and LLM reasoning."
@@ -31,31 +35,13 @@ default_state = "Maharashtra"
 state_index = states.index(default_state) if default_state in states else 0
 
 
-@st.cache_data(show_spinner=False, max_entries=64)
-def _calculate_chart_cached(request_json: str, runtime_key: str) -> dict:
-    """Cache deterministic chart results for repeated identical requests.
-
-    runtime_key deliberately participates in the cache key so a production Swiss
-    runtime can never reuse a development-mode Moshier result.
-    """
-
-    del runtime_key
-    request = BirthData.model_validate_json(request_json)
-    return calculate_chart(request).model_dump(mode="json")
-
-
-def _runtime_cache_key() -> str:
-    return f"{runtime.mode}|{runtime.policy}|{runtime.ephemeris_path or ''}"
-
-
-@st.fragment
 def _birth_controls() -> None:
-    """Render calculation-driving inputs without rerunning the full result page."""
+    """Render the confirmed product intake."""
 
     st.header("Birth details")
-    name = st.text_input("Name", value="")
+    name = st.text_input("Name", value="", key=widget_key("birth_name"))
     dob = st.date_input(
-        "Date of birth",
+        "Date of birth", key=widget_key("birth_date"),
         value=None,
         min_value=min_dob,
         max_value=max_dob,
@@ -63,7 +49,7 @@ def _birth_controls() -> None:
         help=f"Supported range: {min_dob:%d/%m/%Y} to {max_dob:%d/%m/%Y}.",
     )
     tob = st.time_input(
-        "Time of birth",
+        "Time of birth", key=widget_key("birth_time"),
         value=None,
         step=1,
         help="Enter the recorded birth time as accurately as available, including seconds when known.",
@@ -71,14 +57,14 @@ def _birth_controls() -> None:
 
     st.subheader("Birth place")
     st.selectbox("Country", ["India"], index=0, disabled=True)
-    state = st.selectbox("State / Union Territory", states, index=state_index)
+    state = st.selectbox("State / Union Territory", states, index=state_index, key=widget_key("birth_state"))
     state_places = places_for_state(state)
     place_names = [place.name for place in state_places]
     place_name = st.selectbox(
         "City / town",
         place_names,
         index=None,
-        key=f"birth_place_{state}",
+        key=widget_key(f"birth_place_{state}"),
         help="Type while this list is open to filter the built-in India place catalog.",
     )
     stored_chart = st.session_state.get("astai_chart")
@@ -98,7 +84,7 @@ def _birth_controls() -> None:
     exact_coordinates = st.checkbox(
         "Use exact birth coordinates (optional)",
         value=False,
-        key=f"exact_coordinates_{state}_{place_name}",
+        key=widget_key(f"exact_coordinates_{state}_{place_name}"),
         help=(
             "Leave this off to use the selected city's reference point. "
             "Turn it on only when you know a more precise birth location."
@@ -114,7 +100,7 @@ def _birth_controls() -> None:
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
-        key=f"latitude_{state}_{place_name}_{exact_coordinates}",
+        key=widget_key(f"latitude_{state}_{place_name}_{exact_coordinates}"),
         help="Decimal degrees, India-only product range.",
     )
     longitude = lon_col.number_input(
@@ -125,7 +111,7 @@ def _birth_controls() -> None:
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
-        key=f"longitude_{state}_{place_name}_{exact_coordinates}",
+        key=widget_key(f"longitude_{state}_{place_name}_{exact_coordinates}"),
         help="Decimal degrees, India-only product range.",
     )
     elevation = st.number_input(
@@ -136,7 +122,7 @@ def _birth_controls() -> None:
         step=1.0,
         format="%.1f",
         disabled=not exact_coordinates,
-        key=f"elevation_{state}_{place_name}_{exact_coordinates}",
+        key=widget_key(f"elevation_{state}_{place_name}_{exact_coordinates}"),
         help="Optional exact elevation. The default city calculation uses 0 m.",
     )
     timezone_name = selected_place.timezone
@@ -171,7 +157,7 @@ def _birth_controls() -> None:
         varga_profile = d7_profile_from_label(d7_method_label)
         birth_time_uncertainty = st.number_input(
             "Birth-time uncertainty ± seconds (optional)",
-            min_value=0.0,
+            min_value=0.0, key=widget_key("time_uncertainty"),
             value=None,
             step=1.0,
         )
@@ -220,14 +206,12 @@ def _birth_controls() -> None:
     if st.button(button_label, type="primary", use_container_width=True):
         try:
             with st.spinner("Calculating Kundali…"):
-                payload = _calculate_chart_cached(
-                    current_request.model_dump_json(),
-                    _runtime_cache_key(),
-                )
-                calculated_chart = ChartResponse.model_validate(payload)
-        except Exception as exc:
-            st.error(f"Calculation failed: {exc}")
+                calculated_chart = calculate_chart(current_request)
+        except Exception:
+            st.error("Calculation failed. Check the confirmed inputs and ephemeris settings.")
         else:
+            st.session_state.pop("private_open_run", None)
+            st.session_state.pop("private_snapshot", None)
             st.session_state["astai_chart"] = calculated_chart
             st.session_state["astai_coordinate_source"] = coordinate_source
             st.session_state["astai_chart_request_signature"] = current_signature
@@ -237,6 +221,9 @@ def _birth_controls() -> None:
 
 with st.sidebar:
     _birth_controls()
+    if st.session_state.get("astai_chart") is not None:
+        st.session_state.setdefault(widget_key("astai_analysis_time"), datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    library(private_directory, private_config)
 
 if runtime.mode == "development":
     st.info(runtime.user_message)
@@ -352,7 +339,6 @@ with bhava_tab:
     )
 
 
-@st.fragment
 def _render_varga_panel() -> None:
     current_chart = st.session_state.get("astai_chart")
     if current_chart is None:
@@ -396,7 +382,6 @@ with varga_tab:
     _render_varga_panel()
 
 
-@st.fragment
 def _render_ashtakavarga_panel() -> None:
     current_chart = st.session_state.get("astai_chart")
     if current_chart is None:
@@ -712,13 +697,11 @@ with audit_tab:
 
 
 with evidence_tab:
-    st.session_state.setdefault("astai_analysis_time", datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    instant_text = st.text_input(
-        "Analysis instant (ISO 8601 with UTC offset)", key="astai_analysis_time",
+    st.text_input(
+        "Analysis instant (ISO 8601 with UTC offset)", key=widget_key("astai_analysis_time"),
     )
     try:
-        instant = datetime.fromisoformat(instant_text)
-        snapshot = project_snapshot(chart, instant, st.session_state.get("astai_coordinate_source", "caller_supplied"))
+        snapshot = current_snapshot()
     except ValueError as exc:
         st.error(f"Cannot project career evidence: {exc}")
     else:
@@ -738,7 +721,4 @@ with evidence_tab:
         st.write("Unavailable evidence")
         for key, omission in snapshot.omissions.items():
             st.caption(f"{key} · {omission.reason}")
-        st.download_button(
-            "Download evidence snapshot", snapshot.model_dump_json(),
-            file_name="chart-snapshot.json", mime="application/json",
-        )
+        download_json("Download evidence snapshot", "chart-snapshot.json", snapshot.model_dump_json())
