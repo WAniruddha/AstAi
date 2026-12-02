@@ -10,7 +10,11 @@ F2 adds opt-in local save, reopen, export and deletion on the accepted F1 base (
 
 To repeat the acceptance check, save two fictional charts with the same alias and birth times one minute apart. Reopen the library with its recovery key, open the older revision and check the sidebar against the chart. Edit the draft time and verify the stale-chart warning. Export the saved revision, check its recorded time, delete it, then reopen the newer revision. [Storage and recovery walkthrough](../PRIVATE_STORE.md)
 
-The next planned feature is F3, the career rules and evidence ledger. The 500 px layout still puts the library behind the sidebar chevron.
+The 500 px layout puts the library behind the sidebar chevron.
+
+## F3 handoff · career rule ledger
+
+The F3 branch starts at accepted F2 commit `66685f3`. It adds the read-only career evidence preview and 11 draft rules. Domain review is pending. The [source inventory and worked examples](../CAREER_LEDGER.md) record the rule locators, scope limits, confidence arithmetic and counterexamples.
 
 ## Original planning baseline
 

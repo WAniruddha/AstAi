@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 import streamlit as st
 
+from astai.career_ledger import build_career_packet
+from astai.career_rules import RULES
 from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
@@ -738,3 +740,33 @@ with evidence_tab:
         for key, omission in snapshot.omissions.items():
             st.caption(f"{key} · {omission.reason}")
         download_json("Download evidence snapshot", "chart-snapshot.json", snapshot.model_dump_json())
+
+        st.subheader("Career rule ledger")
+        draft_review = st.checkbox("Inspect draft rules", key=widget_key("career_draft_review"))
+        experimental = st.checkbox("Include experimental rules (T3)", key=widget_key("career_experimental"))
+        packet = build_career_packet(snapshot, draft_review=draft_review, include_experimental=experimental)
+        st.caption(f"Snapshot {packet.snapshot_id[:12]} · {packet.as_of.isoformat()} · "
+                   f"rule pack {packet.rule_pack_hash[:12]}")
+        if draft_review:
+            st.info("Domain review preview. Draft findings are pending sign-off.")
+        if packet.findings:
+            st.write(f"Traditional reading · {packet.theme}")
+            st.table([{"Rule": f"{f.rule.id} r{f.rule.revision}", "Finding": f.rule.finding,
+                       "Technique": f.rule.family, "Direction": (f"{f.rule.direction} ({f.rule.qualifier})"
+                           if f.rule.qualifier else f.rule.direction), "Tier": f.rule.tier,
+                       "Facts": ", ".join(f.fact_ids), "Counterevidence": f.rule.counterevidence,
+                       "Limit": f.rule.limit} for f in packet.findings])
+        elif not draft_review and all(row.review_status == "draft" for row in packet.coverage):
+            st.info("No career rules have domain-review approval.")
+        else:
+            st.info("No eligible career rules matched this snapshot.")
+        st.write(f"Verdict: {packet.verdict.direction} · Confidence: {packet.verdict.confidence}")
+        if packet.verdict.votes:
+            st.table([{"Counted technique": ", ".join(v.families), "Direction": v.direction,
+                       "Contributing rules": ", ".join(v.rule_ids)} for v in packet.verdict.votes])
+        st.caption(packet.verdict.rationale)
+        with st.expander("Rule coverage, sources and omissions"):
+            st.json(packet.model_dump(mode="json"), expanded=False)
+            if draft_review:
+                st.write("Draft catalogue and source variants")
+                st.json([rule.model_dump(mode="json") for rule in RULES], expanded=False)

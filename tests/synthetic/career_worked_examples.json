@@ -1,0 +1,83 @@
+{
+  "agreement": {
+    "synthetic_index": 88,
+    "request": {
+      "birth": {
+        "name": "Fictional 089",
+        "place_name": "Mysuru, Karnataka, India",
+        "date_of_birth": "1994-09-30",
+        "time_of_birth": "09:20:28",
+        "latitude": 12.2958,
+        "longitude": 76.6394,
+        "timezone": "Asia/Kolkata",
+        "ephemeris_policy": "allow_moshier"
+      },
+      "as_of": "2026-12-01T00:00:00Z"
+    },
+    "expected": {
+      "rules": [
+        "career.natal.direct",
+        "career.d10.exalted"
+      ],
+      "direction": "+",
+      "ag": 2,
+      "op": 0,
+      "mx": 0,
+      "q": 0,
+      "confidence": "Medium"
+    }
+  },
+  "tension": {
+    "synthetic_index": 382,
+    "request": {
+      "birth": {
+        "name": "Fictional 383",
+        "place_name": "Salem, Tamil Nadu, India",
+        "date_of_birth": "1990-02-12",
+        "time_of_birth": "19:47:47",
+        "latitude": 11.6643,
+        "longitude": 78.146,
+        "timezone": "Asia/Kolkata",
+        "ephemeris_policy": "allow_moshier"
+      },
+      "as_of": "2026-12-01T00:00:00Z"
+    },
+    "expected": {
+      "rules": [
+        "career.d10.debilitated",
+        "career.d9.repetition"
+      ],
+      "direction": "mixed",
+      "ag": 1,
+      "op": 1,
+      "mx": 0,
+      "q": 1,
+      "confidence": "Low"
+    }
+  },
+  "insufficient": {
+    "synthetic_index": 1,
+    "request": {
+      "birth": {
+        "name": "Fictional 002",
+        "place_name": "Bhopal, Madhya Pradesh, India",
+        "date_of_birth": "2003-03-01",
+        "time_of_birth": "03:50:37",
+        "latitude": 23.2599,
+        "longitude": 77.4126,
+        "timezone": "Asia/Kolkata",
+        "ephemeris_policy": "allow_moshier"
+      },
+      "as_of": "2026-12-01T00:00:00Z"
+    },
+    "expected": {
+      "rules": [],
+      "direction": "mixed",
+      "ag": 0,
+      "op": 0,
+      "mx": 0,
+      "q": 0,
+      "confidence": "Low"
+    }
+  }
+}
