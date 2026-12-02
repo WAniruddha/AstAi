@@ -2,8 +2,9 @@
 import os
 from pathlib import Path
 import tomllib
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 
 
 class StorageConfig(BaseModel):
@@ -24,18 +25,32 @@ class StorageConfig(BaseModel):
         return self
 
 
+class WriterSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    enabled: bool = False
+    model: Literal["glm-5.3-flash", "glm-5.3"] = "glm-5.3-flash"
+    timeout_seconds: float = Field(default=45, gt=0, le=90)
+    max_cost_usd: float = Field(default=0.10, gt=0, le=0.10)
+    max_output_tokens: int = Field(default=3500, gt=0, le=3500)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     storage: StorageConfig
+    writer: WriterSettings = WriterSettings()
 
 
-def storage_config() -> StorageConfig:
+def settings() -> Settings:
     override = os.environ.get("ASTAI_CONFIG")
     path = Path(override) if override else Path("config/astai.toml")
     if not override and not path.exists():
-        return StorageConfig()
+        return Settings(storage=StorageConfig())
     with path.open("rb") as stream:
-        return Settings.model_validate(tomllib.load(stream)).storage
+        return Settings.model_validate(tomllib.load(stream))
+
+
+def storage_config() -> StorageConfig:
+    return settings().storage
 
 
 def storage_directory() -> Path:

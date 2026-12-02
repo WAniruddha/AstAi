@@ -16,6 +16,10 @@ The 500 px layout puts the library behind the sidebar chevron.
 
 The F3 branch starts at accepted F2 commit `66685f3`. It adds the read-only career evidence preview and 11 draft rules. Domain review is pending. The [source inventory and worked examples](../CAREER_LEDGER.md) record the rule locators, scope limits, confidence arithmetic and counterexamples.
 
+## F4 handoff · offline career guide
+
+Branch `feat/career-guide` starts at accepted F3 `307e889`. The deterministic writer, opt-in standard provider adapter, immutable revisions, original PDF and technical annex are ready for private offline testing. The held-out set covers twelve fictional charts and sixty offline or simulated outputs. Live provider quality, human ratings and domain sign-off remain open. [F4 evidence, measured results and example downloads](../CAREER_GUIDE.md)
+
 ## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.

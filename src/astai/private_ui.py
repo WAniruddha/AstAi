@@ -130,8 +130,13 @@ def _library_controls(directory: Path, config: StorageConfig) -> None:
             store = _local_store(str(directory), config)
             owner = owner or new_owner_key()
             run = store.save(owner, snapshot)
-            state[widget_key("saved_revision")] = run
             state.update(private_owner=owner, private_open_run=run, private_snapshot=snapshot)
+            from astai.career_guide import saved_guide
+            for report in state.get("session_guides", ()):
+                if report.snapshot_id == snapshot.snapshot_id and report.revision_id not in store.list_reports(owner, run):
+                    saved_guide(store, owner, run, session_revision=report)
+            state["session_guides"] = [r for r in state.get("session_guides", ()) if r.snapshot_id != snapshot.snapshot_id]
+            state[widget_key("saved_revision")] = run
             st.rerun()
 
     if not owner:

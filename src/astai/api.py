@@ -1,11 +1,21 @@
-from fastapi import FastAPI, HTTPException
+from typing import Literal
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict
 
 from astai import __version__
+from astai.career_guide import JobPending, generate, read_saved, saved_guide
 from astai.career_ledger import EvidencePacket, build_career_packet
 from astai.engine import calculate_chart
 from astai.engine.astronomy import EphemerisUnavailableError
 from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
+from astai.guide_pdf import report_pdf
+from astai.guide_writer import ReportRevision
 from astai.models import BirthData, ChartResponse
+from astai.private_store import LeaseError, PrivateStore
+from astai.storage_config import storage_config, storage_directory
 
 app = FastAPI(
     title="AstAi Calculator API",
@@ -50,3 +60,46 @@ def chart_snapshot(payload: SnapshotRequest) -> ChartSnapshot:
 def career_evidence(payload: SnapshotRequest, include_experimental: bool = False) -> EvidencePacket:
     """Read-only preview of the released catalogue for a freshly calculated chart."""
     return build_career_packet(chart_snapshot(payload), include_experimental=include_experimental)
+
+
+class GuideRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_opt_in: bool = False
+    generation_id: UUID | None = None
+
+
+def owned_store(auth: HTTPAuthorizationCredentials = Depends(HTTPBearer())):
+    directory = storage_directory()
+    if not (directory / "runs.sqlite3").is_file():
+        raise HTTPException(404, "Saved revision unavailable")
+    return PrivateStore(directory, storage_config()), auth.credentials
+
+
+@app.post("/v1/career/guide", response_model=ReportRevision)
+def ephemeral_guide(payload: SnapshotRequest):
+    return generate(chart_snapshot(payload))
+
+
+@app.post("/v1/library/{run}/career-guide", response_model=ReportRevision)
+def generate_saved(run: str, payload: GuideRequest, library=Depends(owned_store)):
+    store, owner = library
+    try:
+        return saved_guide(store, owner, run, opt_in=payload.provider_opt_in, generation_id=payload.generation_id)
+    except LookupError:
+        raise HTTPException(404, "Saved revision unavailable") from None
+    except (JobPending, LeaseError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@app.get("/v1/library/{run}/career-guide/{report_id}")
+def open_saved(run: str, report_id: str, format: Literal["json", "pdf", "annex"] = "json", library=Depends(owned_store)):
+    store, owner = library
+    try:
+        report = read_saved(store, owner, run, report_id)
+    except LookupError:
+        raise HTTPException(404, "Saved revision unavailable") from None
+    headers = {"Cache-Control": "private, no-store"}
+    if format == "json":
+        return Response(report.model_dump_json(), media_type="application/json", headers=headers)
+    headers["Content-Disposition"] = f'attachment; filename="career-{format}-{report.revision_id}.pdf"'
+    return Response(report_pdf(report, annex_only=format == "annex"), media_type="application/pdf", headers=headers)

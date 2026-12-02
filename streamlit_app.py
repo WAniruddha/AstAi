@@ -8,6 +8,7 @@ from astai.career_ledger import build_career_packet
 from astai.career_rules import RULES
 from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
+from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
 from astai.india_places import INDIA_PLACES, find_india_place, india_states, places_for_state
@@ -77,6 +78,7 @@ def _birth_controls() -> None:
     )
     stored_chart = st.session_state.get("astai_chart")
     if place_name is None:
+        st.session_state["astai_draft_signature"] = None
         if birth and saved_place is None:
             st.info("The saved birthplace is outside the current catalog. Choose a city to calculate a new chart.")
             return
@@ -188,6 +190,7 @@ def _birth_controls() -> None:
         st.caption(f"Runtime: {runtime.mode}. Ephemeris policy is selected automatically.")
 
     if not name.strip() or dob is None or tob is None:
+        st.session_state["astai_draft_signature"] = None
         st.info("Enter a name or alias, date of birth and recorded time to calculate.")
         if stored_chart is not None:
             st.warning("Birth details are incomplete. The displayed chart is the last confirmed calculation.")
@@ -228,6 +231,7 @@ def _birth_controls() -> None:
         except Exception:
             st.error("Calculation failed. Check the confirmed inputs and ephemeris settings.")
         else:
+            st.session_state.pop("session_guides", None)
             st.session_state.pop("private_open_run", None)
             st.session_state.pop("private_snapshot", None)
             st.session_state["astai_chart"] = calculated_chart
@@ -272,6 +276,7 @@ st.caption(
 )
 
 (
+    guide_tab,
     positions_tab,
     d1_tab,
     bhava_tab,
@@ -284,6 +289,7 @@ st.caption(
     evidence_tab,
 ) = st.tabs(
     [
+        "Career guide",
         "Planetary positions",
         "Lagna (D1)",
         "Bhava / Chalit",
@@ -770,3 +776,12 @@ with evidence_tab:
             if draft_review:
                 st.write("Draft catalogue and source variants")
                 st.json([rule.model_dump(mode="json") for rule in RULES], expanded=False)
+
+
+with guide_tab:
+    try:
+        guide_snapshot = current_snapshot()
+    except ValueError:
+        st.info("Enter an analysis instant with a UTC offset in Career evidence to open the guide.")
+    else:
+        career_guide(guide_snapshot, private_directory, private_config)

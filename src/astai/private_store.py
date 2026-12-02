@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
@@ -63,6 +63,7 @@ class Claim:
     deadline: float
     run: str
     spec: JobSpec
+    attempt: int = 1
 
 
 class LeaseError(ValueError):
@@ -209,6 +210,13 @@ class PrivateStore:
                 WHERE runs.owner = ? ORDER BY created DESC, runs.id""", (_hash(owner),))
             return [SavedRun(**dict(row)) for row in rows]
 
+    def saved_at(self, owner: str, run: str) -> float:
+        with self._transaction() as db:
+            row = db.execute("SELECT created FROM runs WHERE id=? AND owner=?", (run, _hash(owner))).fetchone()
+            if not row:
+                raise LookupError("Saved revision unavailable")
+            return row[0]
+
     def load(self, owner: str, run: str) -> ChartSnapshot:
         with self._transaction() as db:
             row = db.execute("""SELECT charts.payload, inputs.payload AS birth, digest FROM runs
@@ -237,13 +245,16 @@ class PrivateStore:
             db.execute("DELETE FROM profiles WHERE owner=? AND NOT EXISTS(SELECT 1 FROM runs WHERE owner=?)",
                        (_hash(owner), _hash(owner)))
 
-    def create_job(self, owner: str, run: str, spec: JobSpec) -> str:
+    def create_job(self, owner: str, run: str, spec: JobSpec, *, generation_id: UUID | None = None) -> str:
         with self._transaction() as db:
             row = db.execute("""SELECT chart_id,as_of,engine,snapshot_id,digest FROM runs
                 JOIN charts ON charts.run=runs.id WHERE id=? AND owner=?""", (run, _hash(owner))).fetchone()
             if not row:
                 raise LookupError("Saved revision unavailable")
-            key = _hash(_json([run, dict(row), spec.model_dump()]))
+            identity = [run, dict(row), spec.model_dump()]
+            if generation_id is not None:
+                identity.append(generation_id.hex)
+            key = _hash(_json(identity))
             db.execute("""INSERT INTO jobs(id,run,request_key,spec,expires,state)
                           VALUES(?,?,?,?,?,'queued') ON CONFLICT(run,request_key) DO NOTHING""",
                        (uuid4().hex, run, key, spec.model_dump_json(),
@@ -275,9 +286,10 @@ class PrivateStore:
             deadline = min(self.clock() + self.config.lease_seconds, job["expires"])
             db.execute("""UPDATE jobs SET state='running', attempts=attempts+1,token_hash=?,lease_end=?
                           WHERE id=?""", (_hash(token), deadline, job_id))
-            return Claim(job_id, token, deadline, job["run"], JobSpec.model_validate_json(job["spec"]))
+            return Claim(job_id, token, deadline, job["run"], JobSpec.model_validate_json(job["spec"]),
+                         job["attempts"] + 1)
 
-    def complete(self, owner: str, claim: Claim, body: ReportBody) -> str:
+    def complete(self, owner: str, claim: Claim, body: ReportBody, *, revision_id: UUID | None = None) -> str:
         payload = _json(body.model_dump(mode="json"))
         digest = _hash(payload)
         with self._transaction() as db:
@@ -291,7 +303,7 @@ class PrivateStore:
                 raise LeaseError("A different result already completed this job")
             if job["state"] != "running" or self.clock() >= job["lease_end"]:
                 raise LeaseError("Lease is no longer valid")
-            report_id = uuid4().hex
+            report_id = (revision_id or uuid4()).hex
             db.execute("INSERT INTO reports VALUES(?,?,?,?)", (report_id, claim.job_id, payload, digest))
             db.execute("UPDATE jobs SET state='completed', lease_end=NULL WHERE id=?", (claim.job_id,))
             return report_id
@@ -302,20 +314,30 @@ class PrivateStore:
             db.execute("""UPDATE jobs SET state='expired',token_hash=NULL,lease_end=NULL
                           WHERE id=? AND state IN ('queued','running')""", (job_id,))
 
-    def list_reports(self, owner: str, run: str) -> list[str]:
+    def list_reports(self, owner: str, run: str, kind: str | None = None) -> list[str]:
         with self._transaction() as db:
             rows = db.execute("""SELECT reports.id FROM reports JOIN jobs ON jobs.id=reports.job
-                JOIN runs ON runs.id=jobs.run WHERE owner=? AND runs.id=? ORDER BY reports.rowid""",
-                              (_hash(owner), run))
+                JOIN runs ON runs.id=jobs.run WHERE owner=? AND runs.id=?
+                AND (? IS NULL OR json_extract(jobs.spec, '$.kind')=?) ORDER BY reports.rowid""",
+                              (_hash(owner), run, kind, kind))
             return [row[0] for row in rows]
 
-    def export_report(self, owner: str, report_id: str) -> str:
+    def completed_report(self, owner: str, job_id: str) -> str | None:
+        with self._transaction() as db:
+            job = self._job(db, owner, job_id)
+            if job["state"] == "expired":
+                raise LeaseError("Report job expired. Request a new revision.")
+            row = db.execute("SELECT id FROM reports WHERE job=?", (job_id,)).fetchone()
+            return row["id"] if row else None
+
+    def export_report(self, owner: str, report_id: str, run: str | None = None) -> str:
         with self._transaction() as db:
             row = db.execute("""SELECT reports.payload,reports.digest,jobs.spec,jobs.request_key,
                 runs.snapshot_id,charts.engine,charts.as_of,charts.chart_id FROM reports
                 JOIN jobs ON jobs.id=reports.job JOIN runs ON runs.id=jobs.run
-                JOIN charts ON charts.run=runs.id WHERE reports.id=? AND runs.owner=?""",
-                             (report_id, _hash(owner))).fetchone()
+                JOIN charts ON charts.run=runs.id WHERE reports.id=? AND runs.owner=?
+                AND (? IS NULL OR runs.id=?)""",
+                             (report_id, _hash(owner), run, run)).fetchone()
             if not row:
                 raise LookupError("Saved report unavailable")
             if _hash(row["payload"]) != row["digest"]:
