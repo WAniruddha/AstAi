@@ -20,6 +20,10 @@ The F3 branch starts at accepted F2 commit `66685f3`. It adds the read-only care
 
 Branch `feat/career-guide` starts at accepted F3 `307e889`. The deterministic writer, opt-in standard provider adapter, immutable revisions, original PDF and technical annex are ready for private offline testing. The held-out set covers twelve fictional charts and sixty offline or simulated outputs. Live provider quality, human ratings and domain sign-off remain open. [F4 evidence, measured results and example downloads](../CAREER_GUIDE.md)
 
+## F5 handoff · life overview and chart explorer
+
+Branch `feat/life-report-explorer` starts at accepted F4 `95c71c9`. The offline overview includes an executive summary, eight life-domain chapters and a calculated life-course calendar. The explorer groups nine inspection views and supplies divisional charts and period drill-down. Eight original rule proposals await human review. [Feature evidence, reviewer examples and PDFs](../LIFE_OVERVIEW.md)
+
 ## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.

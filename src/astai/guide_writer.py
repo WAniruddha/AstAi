@@ -253,6 +253,11 @@ def deterministic_draft(options: tuple[tuple[Section, ...], ...]) -> ReportDraft
 
 
 def validate_draft(draft: ReportDraft, options: tuple[tuple[Section, ...], ...]) -> None:
-    for section, allowed in zip(draft.sections, options, strict=True):
+    validate_sections(draft.sections, options)
+
+
+def validate_sections(sections, options) -> None:
+    """Bind each complete section (including references and prose) to its authorized options."""
+    for section, allowed in zip(sections, options, strict=True):
         if section not in allowed:
             raise ValueError("unapproved_section_meaning")

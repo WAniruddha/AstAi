@@ -1,0 +1,149 @@
+"""Read audited chart rows without recomputing planetary placements or period boundaries."""
+
+from datetime import datetime
+
+from astai.engine.constants import SIGNS
+from astai.engine.vargas import SPEC_BY_CODE
+from astai.guide_writer import Frozen
+from astai.models import ChartResponse, DashaPeriod
+
+
+def audited(chart, code):
+    return any(a.code == code and a.status not in {"WARNING", "NOT_COMPUTED"} for a in chart.audit)
+
+
+class SignCell(Frozen):
+    sign: str
+    house: int
+    bodies: tuple[str, ...]
+
+
+class ChartDiagram(Frozen):
+    code: str
+    name: str
+    ascendant: str
+    method: str
+    source: str
+    cells: tuple[SignCell, ...]
+    sensitivity: str | None
+
+
+def diagrams(chart: ChartResponse) -> tuple[ChartDiagram, ...]:
+    if not audited(chart, "SHODASHAVARGA"):
+        return ()
+    result = []
+    for index, v in enumerate(chart.shodashavarga):
+        if v.varga not in SPEC_BY_CODE or not v.placements:
+            continue
+        cells = tuple(
+            SignCell(
+                sign=sign,
+                house=(i - v.ascendant_sign_index) % 12 + 1,
+                bodies=tuple(p.body for p in v.placements if p.sign == sign),
+            )
+            for i, sign in enumerate(SIGNS)
+        )
+        result.append(
+            ChartDiagram(
+                code=v.varga,
+                name=v.name,
+                ascendant=v.ascendant_sign,
+                method=v.methodology,
+                source=f"/shodashavarga/{index}",
+                cells=cells,
+                sensitivity=v.sensitivity_note,
+            )
+        )
+    return tuple(result)
+
+
+class PeriodRow(Frozen):
+    level: str
+    lord: str
+    parents: tuple[str, ...]
+    start: datetime
+    end: datetime
+    source: str
+
+    def contains(self, instant: datetime):
+        return self.start <= instant < self.end
+
+
+def period_rows(chart: ChartResponse, level: str, parent: PeriodRow | None = None):
+    if not audited(chart, "VIMSHOTTARI"):
+        return ()
+    field = {"MD": "mahadashas", "AD": "antardashas", "PD": "pratyantardashas"}[level]
+    rows: list[DashaPeriod] = getattr(chart.vimshottari, field)
+    path = (*parent.parents, parent.lord) if parent else ()
+    result = []
+    for i, p in enumerate(rows):
+        if p.level != level or p.start >= p.end or tuple(p.parent_path) != path:
+            continue
+        if parent and not (parent.start <= p.start and p.end <= parent.end):
+            continue
+        result.append(
+            PeriodRow(
+                level=level,
+                lord=p.lord,
+                parents=path,
+                start=p.start,
+                end=p.end,
+                source=f"/vimshottari/{field}/{i}",
+            )
+        )
+    return tuple(result)
+
+
+def enabled_views(chart: ChartResponse):
+    astro = audited(chart, "ASTRONOMY_COMPUTED")
+    sidereal = audited(chart, "SIDEREAL_STANDARD")
+    divisions = diagrams(chart)
+    sav = chart.ashtakavarga
+    raw_sav = (
+        audited(chart, "ASHTAKAVARGA_RAW")
+        and tuple(sav.sign_order) == SIGNS
+        and len(sav.sarva_points_by_sign) == 12
+        and sum(sav.sarva_points_by_sign) == sav.sarva_total == 337
+    )
+    candidates = [
+        (
+            "Natal charts",
+            "Planetary positions",
+            astro and bool(chart.planets),
+            chart.metadata.actual_ephemeris_backend,
+        ),
+        ("Natal charts", "Lagna (D1)", sidereal and bool(chart.whole_sign_houses), "Whole Sign"),
+        (
+            "Natal charts",
+            "Bhava / Chalit",
+            audited(chart, "SRIPATI_BHAVA_CHALIT") and bool(chart.bhava_chalit.houses),
+            chart.bhava_chalit.methodology,
+        ),
+        (
+            "Natal charts",
+            "Placidus cusps",
+            sidereal and bool(chart.placidus_cusps),
+            "Lahiri sidereal Placidus",
+        ),
+        (
+            "Divisions and strength",
+            "Shodashavarga",
+            bool(divisions),
+            f"{len(divisions)} available divisional charts",
+        ),
+        ("Divisions and strength", "Ashtakavarga", raw_sav, sav.methodology),
+        (
+            "Calendar and periods",
+            "Panchanga",
+            astro and bool(chart.panchanga.tithi_name),
+            "Vara, Tithi, Karana, Yoga and lunar position",
+        ),
+        (
+            "Calendar and periods",
+            "Vimshottari",
+            bool(period_rows(chart, "MD")),
+            chart.vimshottari.methodology,
+        ),
+        ("Audit", "Audit", True, "Calculation settings and gate results"),
+    ]
+    return [(group, name, method) for group, name, enabled, method in candidates if enabled]

@@ -13,6 +13,8 @@ from astai.engine.astronomy import EphemerisUnavailableError
 from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_writer import ReportRevision
+from astai.life_pdf import life_pdf
+from astai.life_report import LifeRevision, generate_life, read_saved_life, saved_life
 from astai.models import BirthData, ChartResponse
 from astai.private_store import LeaseError, PrivateStore
 from astai.storage_config import storage_config, storage_directory
@@ -104,3 +106,39 @@ def open_saved(run: str, report_id: str, format: Literal["json", "pdf", "annex"]
         return Response(report.model_dump_json(), media_type="application/json", headers=headers)
     headers["Content-Disposition"] = f'attachment; filename="career-{format}-{report.revision_id}.pdf"'
     return Response(report_pdf(report, annex_only=format == "annex", saved_at=stored_at), media_type="application/pdf", headers=headers)
+
+
+@app.post("/v1/life/overview", response_model=LifeRevision)
+def ephemeral_life(payload: SnapshotRequest):
+    return generate_life(chart_snapshot(payload))
+
+
+class LifeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generation_id: UUID | None = None
+
+
+@app.post("/v1/library/{run}/life-overview", response_model=LifeRevision)
+def generate_saved_life(run: str, payload: LifeRequest, library=Depends(owned_store)):
+    store, owner = library
+    try:
+        return saved_life(store, owner, run, generation_id=payload.generation_id)
+    except LookupError:
+        raise HTTPException(404, "Saved revision unavailable") from None
+    except (JobPending, LeaseError) as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@app.get("/v1/library/{run}/life-overview/{report_id}")
+def open_saved_life(run: str, report_id: str, format: Literal["json", "pdf", "annex"] = "json", library=Depends(owned_store)):
+    store, owner = library
+    try:
+        report = read_saved_life(store, owner, run, report_id)
+        stored_at = store.saved_at(owner, run)
+    except LookupError:
+        raise HTTPException(404, "Saved revision unavailable") from None
+    headers = {"Cache-Control":"private, no-store", "X-AstAI-Chart-Saved-At":stored_at.isoformat()}
+    if format == "json":
+        return Response(report.model_dump_json(), media_type="application/json", headers=headers)
+    headers["Content-Disposition"] = f'attachment; filename="life-{format}-{report.revision_id}.pdf"'
+    return Response(life_pdf(report, annex_only=format=="annex", saved_at=stored_at), media_type="application/pdf", headers=headers)

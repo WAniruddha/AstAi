@@ -76,7 +76,7 @@ _SIGN_LORDS = {
 }
 
 
-def _house_fact(sign: str, occupants: list[str], framework: str, sources: list[str],
+def whole_sign_house_fact(sign: str, occupants: list[str], framework: str, sources: list[str],
                audit_code: str) -> ChartFact:
     return ChartFact(
         value=HouseEvidence(sign=sign, lord=_SIGN_LORDS[sign], occupants=occupants),
@@ -111,7 +111,7 @@ def _varga_facts(varga: VargaChart, root: str) -> dict[str, ChartFact]:
         for house in (1, 6, 10):
             sign = SIGNS[(varga.ascendant_sign_index + house - 1) % 12]
             occupants = [row.body for row in varga.placements if row.house == house]
-            facts[f"D10.H{house}"] = _house_fact(
+            facts[f"D10.H{house}"] = whole_sign_house_fact(
                 sign, occupants, framework, [f"{root}/ascendant_sign_index", f"{root}/placements"],
                 "SHODASHAVARGA",
             )
@@ -170,9 +170,7 @@ def project_snapshot(
     if not {"ASTRONOMY_COMPUTED", "SIDEREAL_STANDARD"} <= passed:
         raise ValueError("Career projection requires audited natal positions and house methodology")
 
-    house_index, vocation = next((i, h) for i, h in enumerate(chart.whole_sign_houses) if h.house == 10)
-    facts = {"D1.H10": _house_fact(vocation.sign, vocation.planets, "D1.whole_sign",
-                                   [f"/whole_sign_houses/{house_index}"], "SIDEREAL_STANDARD")}
+    facts = {}
     omissions = {
         "kp.sub_lords": Omission(reason="KP planet and cusp subdivisions require a distinct KP profile."),
         "kp.significators": Omission(reason="Lahiri Placidus cusps alone do not supply KP subdivisions or significators."),
@@ -183,6 +181,13 @@ def project_snapshot(
         "vimshottari.SD_PRANA": Omission(reason="The five-level path is calculated only at birth."),
         "D10.dikpala": Omission(reason="The K22 lookup is outside the verified career subset."),
     }
+    tenth = next(((i,h) for i,h in enumerate(chart.whole_sign_houses) if h.house == 10), None)
+    if tenth:
+        index, house = tenth
+        facts["D1.H10"] = whole_sign_house_fact(house.sign, house.planets, "D1.whole_sign",
+            [f"/whole_sign_houses/{index}"], "SIDEREAL_STANDARD")
+    else:
+        omissions["D1.H10"] = Omission(reason="The natal tenth-house row is unavailable.")
     vargas = {varga.varga: (index, varga) for index, varga in enumerate(chart.vargas)}
     for code in ("D1", "D9", "D10"):
         if code not in vargas or "SHODASHAVARGA" not in passed:

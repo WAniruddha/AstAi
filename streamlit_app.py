@@ -8,6 +8,8 @@ from astai.career_ledger import build_career_packet
 from astai.career_rules import RULES
 from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
+from astai.chart_explorer import audited, diagrams, enabled_views
+from astai.life_ui import life_overview, period_drilldown, show_diagram
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
@@ -234,6 +236,7 @@ def _birth_controls() -> None:
             if (stored_signature != current_signature or stored_chart is None
                     or stored_chart.model_dump(mode="json") != calculated_chart.model_dump(mode="json")):
                 st.session_state.pop("session_guides", None)
+                st.session_state.pop("session_life", None)
                 st.session_state.pop("private_open_run", None)
                 st.session_state.pop("private_snapshot", None)
             st.session_state["astai_chart"] = calculated_chart
@@ -277,42 +280,28 @@ st.caption(
     f"D7 method: {d7_profile_label(chart.input.varga_profile)}."
 )
 
-(
-    guide_tab,
-    positions_tab,
-    d1_tab,
-    bhava_tab,
-    varga_tab,
-    ashtakavarga_tab,
-    panchanga_tab,
-    dasha_tab,
-    cusps_tab,
-    audit_tab,
-    evidence_tab,
-) = st.tabs(
-    [
-        "Career guide",
-        "Planetary positions",
-        "Lagna (D1)",
-        "Bhava / Chalit",
-        "Shodashavarga",
-        "Ashtakavarga",
-        "Panchanga",
-        "Vimshottari",
-        "Placidus cusps",
-        "Audit",
-        "Career evidence",
-    ]
-)
+st.text_input("Analysis instant (ISO 8601 with UTC offset)", key=widget_key("astai_analysis_time"))
+try:
+    snapshot = current_snapshot()
+except ValueError:
+    snapshot = None
+if snapshot:
+    st.caption(f"Calculation {snapshot.chart_id} · snapshot {snapshot.snapshot_id[:12]} · {snapshot.as_of.isoformat()}")
+else:
+    st.info("A report needs a valid analysis instant with a UTC offset and an audited natal calculation.")
+career_tab, life_tab, explorer_tab = st.tabs(["Career guide", "Life overview", "Charts and periods"])
+with career_tab:
+    guide_tab, evidence_tab = st.tabs(["Guide", "Career evidence"])
 
-with positions_tab:
+
+def _render_positions():
     st.dataframe(
         planetary_position_rows(chart),
         use_container_width=True,
         hide_index=True,
     )
 
-with d1_tab:
+def _render_d1():
     st.subheader("Lagna (D1) · Whole Sign")
     st.caption("Primary Parashari Rashi framework. This is intentionally separate from Bhava/Chalit.")
     st.dataframe(
@@ -320,13 +309,13 @@ with d1_tab:
         use_container_width=True,
         hide_index=True,
     )
-    moon = next(planet for planet in chart.planets if planet.body == "Moon")
+    moon = next((p for p in chart.planets if p.body == "Moon"), None)
     st.caption(
         f"Ascendant (Lagna): {chart.ascendant.sign} {chart.ascendant.dms.text}. "
-        f"★ marks the Moon sign (Chandra Rashi): {moon.sign}."
+        + (f"★ marks the Moon sign (Chandra Rashi): {moon.sign}." if moon else "Moon position unavailable.")
     )
 
-with bhava_tab:
+def _render_bhava():
     b = chart.bhava_chalit
     st.caption(
         f"Methodology: {b.methodology}. Planet signs do not change; only Bhava house membership can shift. "
@@ -369,7 +358,11 @@ def _render_varga_panel() -> None:
     current_chart = st.session_state.get("astai_chart")
     if current_chart is None:
         return
-    codes = [v.varga for v in current_chart.shodashavarga]
+    charts = {d.code:d for d in diagrams(current_chart)}
+    codes = list(charts)
+    if not codes:
+        st.info("This calculation has no audited divisional placements.")
+        return
     if st.session_state.get("selected_varga_code") not in codes:
         st.session_state["selected_varga_code"] = "D9" if "D9" in codes else codes[0]
     selected_code = st.selectbox(
@@ -380,6 +373,7 @@ def _render_varga_panel() -> None:
     varga = next(v for v in current_chart.shodashavarga if v.varga == selected_code)
     st.subheader(f"{varga.varga} · {varga.name} · Ascendant {varga.ascendant_sign}")
     st.caption(f"Methodology: {varga.methodology}")
+    show_diagram(charts[selected_code])
     if selected_code == "D7":
         st.caption(
             f"Calculated D7 profile: {d7_profile_label(current_chart.input.varga_profile)}. "
@@ -404,8 +398,6 @@ def _render_varga_panel() -> None:
     )
 
 
-with varga_tab:
-    _render_varga_panel()
 
 
 def _render_ashtakavarga_panel() -> None:
@@ -414,7 +406,7 @@ def _render_ashtakavarga_panel() -> None:
         return
 
     av = current_chart.ashtakavarga
-    reductions = av.reductions
+    reductions = av.reductions if audited(current_chart, "ASHTAKAVARGA_REDUCTIONS") else None
     st.caption(
         f"Raw methodology: {av.methodology} · status: {av.reduction_status}. "
         "The raw BAV/SAV layer is preserved exactly; reductions are shown as separate audited stages."
@@ -435,6 +427,9 @@ def _render_ashtakavarga_panel() -> None:
     )
 
     planets = [bav.planet for bav in av.bhinna]
+    if not planets:
+        st.info("No planetary BAV rows are available.")
+        return
     if st.session_state.get("selected_bav_planet") not in planets:
         st.session_state["selected_bav_planet"] = planets[0]
     selected_planet = st.selectbox(
@@ -447,7 +442,7 @@ def _render_ashtakavarga_panel() -> None:
     reduced = None
     if reductions is not None:
         reduced = next(
-            item for item in reductions.bhinna if item.planet == selected_planet
+            (item for item in reductions.bhinna if item.planet == selected_planet), None
         )
 
     stage_options = ["Raw"]
@@ -521,6 +516,9 @@ def _render_ashtakavarga_panel() -> None:
     selectable_labels = [
         label for label, profile_id in profile_labels.items() if profile_id in available_profiles
     ]
+    if not selectable_labels:
+        st.info("No supported Pinda profile is available.")
+        return
     selected_profile_label = st.selectbox(
         "Pinda multiplier profile",
         selectable_labels,
@@ -553,8 +551,11 @@ def _render_ashtakavarga_panel() -> None:
     )
 
     selected_pinda = next(
-        result for result in profile.results if result.planet == selected_planet
+        (result for result in profile.results if result.planet == selected_planet), None
     )
+    if selected_pinda is None:
+        st.info("No Pinda row is available for this planet.")
+        return
     p1, p2, p3 = st.columns(3)
     p1.metric(f"{selected_planet} Rasi Pinda", selected_pinda.rasi_pinda)
     p2.metric(f"{selected_planet} Graha Pinda", selected_pinda.graha_pinda)
@@ -581,10 +582,8 @@ def _render_ashtakavarga_panel() -> None:
         )
 
 
-with ashtakavarga_tab:
-    _render_ashtakavarga_panel()
 
-with panchanga_tab:
+def _render_panchanga():
     p = chart.panchanga
     c1, c2, c3 = st.columns(3)
     c1.metric("Vara (weekday)", p.weekday)
@@ -618,8 +617,11 @@ with panchanga_tab:
         "Additional classifications will be added only when their methodology is explicitly frozen."
     )
 
-with dasha_tab:
+def _render_dasha():
     dasha = chart.vimshottari
+    st.caption(f"{dasha.methodology} · {dasha.year_days:g} days per year · start inclusive, end exclusive · {chart.input.timezone}")
+    period_drilldown(chart, snapshot.snapshot_id if snapshot else chart.metadata.calculation_fingerprint,
+                     snapshot.as_of if snapshot else None)
     balance = dasha.balance_at_birth
     st.info(
         f"Balance at birth: {balance.lord} {balance.years}Y {balance.months}M {balance.days}D · "
@@ -687,7 +689,7 @@ with dasha_tab:
             hide_index=True,
         )
 
-with cusps_tab:
+def _render_cusps():
     st.caption(
         "These are Lahiri sidereal Placidus cusps. They are separate from Whole Sign and Sripati Bhava/Chalit, "
         "and are retained as the future KP cusp basis."
@@ -706,7 +708,7 @@ with cusps_tab:
         hide_index=True,
     )
 
-with audit_tab:
+def _render_audit():
     st.write(f"**Birth place used:** {chart.input.place_name}")
     st.write(
         f"**Coordinates used:** {chart.input.latitude:.6f}°, "
@@ -722,15 +724,24 @@ with audit_tab:
         st.json(chart.model_dump(mode="json"))
 
 
+with explorer_tab:
+    views = enabled_views(chart)
+    with st.expander("Enabled systems for this calculation"):
+        st.table([{"View": label, "Available method": method} for _,label,method in views])
+    groups = list(dict.fromkeys(group for group,_,_ in views))
+    renderers = {"Planetary positions": _render_positions, "Lagna (D1)": _render_d1, "Bhava / Chalit": _render_bhava,
+        "Placidus cusps": _render_cusps, "Shodashavarga": _render_varga_panel, "Ashtakavarga": _render_ashtakavarga_panel,
+        "Panchanga": _render_panchanga, "Vimshottari": _render_dasha, "Audit": _render_audit}
+    for group, tab in zip(groups, st.tabs(groups), strict=True):
+        with tab:
+            labels = [label for family,label,_ in views if family == group]
+            panels = st.tabs(labels) if len(labels)>1 else [st.container()]
+            for label, panel in zip(labels, panels, strict=True):
+                with panel:
+                    renderers[label]()
+
 with evidence_tab:
-    st.text_input(
-        "Analysis instant (ISO 8601 with UTC offset)", key=widget_key("astai_analysis_time"),
-    )
-    try:
-        snapshot = current_snapshot()
-    except ValueError as exc:
-        st.error(f"Cannot project career evidence: {exc}")
-    else:
+    if snapshot:
         st.caption(f"{snapshot.schema_version} · {snapshot.as_of.isoformat()} · {snapshot.coordinate_source}")
         houses = [
             {"House": key, "Sign": fact.value.sign, "Lord": fact.value.lord,
@@ -781,9 +792,9 @@ with evidence_tab:
 
 
 with guide_tab:
-    try:
-        guide_snapshot = current_snapshot()
-    except ValueError:
-        st.info("Enter an analysis instant with a UTC offset in Career evidence to open the guide.")
-    else:
-        career_guide(guide_snapshot, private_directory, private_config)
+    if snapshot:
+        career_guide(snapshot, private_directory, private_config)
+
+with life_tab:
+    if snapshot:
+        life_overview(snapshot, private_directory, private_config)

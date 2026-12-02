@@ -47,11 +47,11 @@ def planetary_position_rows(chart: ChartResponse) -> list[dict[str, object]]:
 def lagna_house_rows(chart: ChartResponse) -> list[dict[str, object]]:
     """Build the Lagna/D1 table and mark the Moon-sign house with a star."""
 
-    moon = next(planet for planet in chart.planets if planet.body == "Moon")
+    moon = next((planet for planet in chart.planets if planet.body == "Moon"), None)
     return [
         {
             "House": house.house,
-            "Sign": f"{house.sign} ★" if house.sign_index == moon.sign_index else house.sign,
+            "Sign": f"{house.sign} ★" if moon and house.sign_index == moon.sign_index else house.sign,
             "Planets": ", ".join(house.planets) if house.planets else "—",
         }
         for house in chart.whole_sign_houses

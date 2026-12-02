@@ -1,0 +1,353 @@
+"""Deterministic life overview projected from the single selected calculation."""
+
+import calendar
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from astai import life_rules
+from astai.career_guide import JobPending
+from astai.career_rules import digest
+from astai.chart_explorer import ChartDiagram, PeriodRow, audited, diagrams, period_rows
+from astai.evidence import ChartSnapshot, whole_sign_house_fact
+from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, validate_sections
+from astai.private_store import JobSpec, PrivateStore, ReportBody
+from astai.engine.constants import SIGNS
+
+KIND = "life-overview.v1"
+TEMPLATE = "life-overview.en.v1"
+
+
+class LifeChapter(Frozen):
+    id: str
+    title: str
+    introduction: str
+    reflection: str
+    fact_ids: tuple[str, ...] = ()
+    finding_ids: tuple[str, ...] = ()
+    omission: str | None = None
+
+
+class LifeDraft(Frozen):
+    schema_version: Literal["life-draft.v1"] = "life-draft.v1"
+    sections: tuple[LifeChapter, ...]
+
+
+class LifeFinding(Frozen):
+    key: str
+    fact_id: str
+    meaning: str
+    limit: str
+    predicate: str
+    locator: str
+    reviewer: str
+    review_record: str
+    rule_digest: str
+
+
+class LifeCheckpoint(Frozen):
+    title: str
+    reflection: str
+    instant: datetime
+    period: PeriodRow | None
+
+
+class LifeRevision(Frozen):
+    schema_version: Literal["life-report.v1"] = "life-report.v1"
+    revision_id: str
+    chart_id: str
+    snapshot_id: str
+    created_at: datetime
+    as_of: datetime
+    engine_version: str
+    backend: str
+    method_profile: str
+    precision: str
+    template: str = TEMPLATE
+    mode: Literal["offline"] = "offline"
+    validator: Literal["passed"] = "passed"
+    rule_pack_hash: str
+    draft: LifeDraft
+    evidence: tuple[EvidenceLine, ...]
+    findings: tuple[LifeFinding, ...]
+    period_method: str | None
+    year_days: float | None
+    coverage_end: datetime | None
+    checkpoints: tuple[LifeCheckpoint, ...]
+    timeline: tuple[PeriodRow, ...]
+    subperiods: tuple[PeriodRow, ...]
+    diagrams: tuple[ChartDiagram, ...]
+    omissions: tuple[str, ...]
+
+
+def pack_hash():
+    return digest(
+        [
+            (r.fingerprint, a.model_dump() if a and a.rule_digest == r.fingerprint else None)
+            for r in life_rules.RULES
+            for a in [life_rules.APPROVALS.get(r.key)]
+        ]
+    )
+
+
+def chart_chapters(snapshot):
+    chart = snapshot.chart
+    houses = {h.house: (i, h) for i, h in enumerate(chart.whole_sign_houses)}
+    evidence, findings, sections = {}, [], []
+    available_houses = 0
+    lens = {"learning": "D24", "work": "D10", "relationships": "D9", "home": "D4", "resources": "D2"}
+    vargas = {v.varga: (i, v) for i, v in enumerate(chart.shodashavarga)}
+    present = audited(chart, "SIDEREAL_STANDARD") and audited(chart, "ASTRONOMY_COMPUTED")
+    for rule in life_rules.RULES:
+        key = f"D1.H{rule.house}"
+        approval = life_rules.APPROVALS.get(rule.key)
+        fact_ids, finding_ids = (), ()
+        row = houses.get(rule.house)
+        if (
+            not present
+            or not row
+            or row[1].sign not in SIGNS
+            or any(k in snapshot.omissions for k in (key, "D1", "D1.houses"))
+        ):
+            omission = f"The audited Whole Sign record for house {rule.house} is unavailable."
+        else:
+            index, house = row
+            fact = whole_sign_house_fact(
+                house.sign,
+                house.planets,
+                "D1.whole_sign",
+                [f"/whole_sign_houses/{index}"],
+                "SIDEREAL_STANDARD",
+            )
+            available_houses += 1
+            evidence[key] = evidence_line(key, fact)
+            fact_ids = [key]
+            details_missing = []
+            for code in dict.fromkeys(("D1", lens.get(rule.domain, "D1"))):
+                ref = f"{code}.{fact.value.lord}.placement"
+                entry = vargas.get(code)
+                if (
+                    not entry
+                    or not audited(chart, "SHODASHAVARGA")
+                    or any(k in snapshot.omissions for k in (ref, code, f"{code}.placements"))
+                ):
+                    details_missing.append(code)
+                    continue
+                vi, varga = entry
+                placement = next(
+                    ((j, p) for j, p in enumerate(varga.placements) if p.body == fact.value.lord), None
+                )
+                if placement is None:
+                    details_missing.append(code)
+                    continue
+                j, planet = placement
+                evidence[ref] = EvidenceLine(
+                    key=ref,
+                    value=f"{planet.sign}, house {planet.house}.",
+                    method=varga.methodology,
+                    framework=f"{code}.whole_sign",
+                    audit_code="SHODASHAVARGA",
+                    sources=(f"/shodashavarga/{vi}/placements/{j}",),
+                )
+                fact_ids.append(ref)
+            if not approval or approval.rule_digest != rule.fingerprint:
+                omission = f"The {rule.title.lower()} interpretation is awaiting domain review."
+            elif rule.body not in house.planets:
+                omission = f"The reviewed reading requires {rule.body} in Whole Sign house {rule.house}; this chart does not meet that condition."
+            else:
+                omission = None
+                finding_ids = (rule.key,)
+                findings.append(
+                    LifeFinding(
+                        key=rule.key,
+                        fact_id=key,
+                        meaning=rule.reading,
+                        limit=rule.limit,
+                        predicate=f"{rule.body} in D1 H{rule.house}",
+                        locator=f"AstAI original life rules · {rule.key} r1",
+                        reviewer=approval.reviewer,
+                        review_record=approval.record,
+                        rule_digest=rule.fingerprint,
+                    )
+                )
+            if details_missing:
+                detail = f"House-lord placement unavailable in {', '.join(details_missing)}."
+                omission = f"{omission} {detail}" if omission else detail
+        sections.append(
+            LifeChapter(
+                id=rule.domain,
+                title=rule.title,
+                introduction=rule.introduction,
+                reflection=rule.reflection,
+                fact_ids=tuple(fact_ids),
+                finding_ids=finding_ids,
+                omission=omission,
+            )
+        )
+    active = period_keys(snapshot) if audited(chart, "VIMSHOTTARI") else ()
+    evidence.update({k: evidence_line(k, snapshot.facts[k]) for k in active})
+    summary = (
+        f"The chart supplies {available_houses} of eight Whole Sign house records for this overview. "
+        "Read the chapters in pairs if you like: identity alongside close relationships, learning alongside work, "
+        "and everyday routines alongside the resources that sustain them. The period calendar gives dated places "
+        "to revisit those questions across a lifetime."
+    )
+    if "D1.H1" in evidence and "D1.H10" in evidence:
+        summary += f" The first house opens in {houses[1][1].sign} and the tenth in {houses[10][1].sign}."
+    if findings:
+        summary += (
+            " Reviewed readings appear in " + ", ".join(s.title for s in sections if s.finding_ids) + "."
+        )
+    else:
+        summary += " The chapters pair the available calculations with reflection exercises. No reviewed interpretation matches."
+    overview = LifeChapter(
+        id="overview",
+        title="Executive overview",
+        introduction=summary,
+        reflection="Start with the chapter closest to a question you already have. Record what fits your experience and what would change your view.",
+        fact_ids=tuple(k for k in ("D1.H1", "D1.H10", *active) if k in evidence),
+        finding_ids=tuple(f.key for f in findings),
+    )
+    return (overview, *sections), tuple(evidence.values()), tuple(findings)
+
+
+def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
+    chart = snapshot.chart
+    sections, evidence, findings = chart_chapters(snapshot)
+    draft = LifeDraft(sections=sections)
+    validate_sections(draft.sections, tuple((s,) for s in sections))
+    timing = audited(chart, "VIMSHOTTARI") and "vimshottari" not in snapshot.omissions
+    majors = period_rows(chart, "MD") if timing else ()
+    subs = tuple(child for md in majors for child in period_rows(chart, "AD", md))
+    meta = chart.metadata
+    birth = datetime.fromisoformat(meta.utc_datetime).astimezone(ZoneInfo(chart.input.timezone))
+    instants = [
+        (
+            "At birth",
+            birth,
+            "The first visible interval begins at the recorded birth instant. Its balance can be shorter than a full major period.",
+        ),
+        (
+            "Selected analysis instant",
+            snapshot.as_of,
+            "Use the running path in the overview to locate this reading within the major period.",
+        ),
+    ]
+    prompts = {
+        18: "Recall or imagine a learning project you chose for yourself. What help would make it possible to finish?",
+        40: "Look across work, home and resources. Which commitment would you renegotiate if you were making it today?",
+        65: "Choose an interest you might revisit with more time or different company. Describe the smallest way to begin.",
+        80: "Consider what should remain accessible to you and to people you care about. Which skill, record or place would you choose to look after?",
+    }
+    for years, prompt in prompts.items():
+        year = birth.year + years
+        day = min(birth.day, calendar.monthrange(year, birth.month)[1])
+        instants.append((f"Calendar age {years}", birth.replace(year=year, day=day), prompt))
+    horizon = chart.vimshottari.coverage_end
+    checkpoints = []
+    for label, instant, prompt in sorted(instants, key=lambda row: row[1]):
+        md = (
+            next((md for md in majors if md.contains(instant)), None)
+            if horizon and instant < horizon
+            else None
+        )
+        checkpoints.append(LifeCheckpoint(title=label, instant=instant, period=md, reflection=prompt))
+    available = tuple(
+        d
+        for d in diagrams(chart)
+        if not any(k in snapshot.omissions for k in (d.code, f"{d.code}.placements"))
+    )
+    omissions = [s.omission for s in sections if s.omission]
+    if not majors:
+        omissions.append("No audited major-period timeline is available.")
+    if not any(k.startswith("vimshottari.") for k in sections[0].fact_ids):
+        omissions.append("A complete running MD/AD/PD chain is unavailable at the analysis instant.")
+    missing = [
+        md.lord + " " + md.start.date().isoformat()
+        for md in majors
+        if not any(c.parents == (md.lord,) and md.start <= c.start < md.end for c in subs)
+    ]
+    if missing:
+        omissions.append("Subperiod detail unavailable for " + ", ".join(missing) + ".")
+    if len(available) < 16:
+        omissions.append(f"The calculation supplies {len(available)} of 16 audited divisional charts.")
+    precision = chart.input.birth_time_uncertainty_seconds
+    return LifeRevision(
+        revision_id=uuid4().hex,
+        chart_id=snapshot.chart_id,
+        snapshot_id=snapshot.snapshot_id,
+        created_at=datetime.now(timezone.utc),
+        as_of=snapshot.as_of,
+        engine_version=snapshot.engine_version,
+        backend=meta.actual_ephemeris_backend,
+        method_profile=f"{meta.zodiac} · {meta.ayanamsa} · Whole Sign · {meta.varga_profile}",
+        precision="Birth-time uncertainty unspecified"
+        if precision is None
+        else f"Birth-time uncertainty ±{precision:g} seconds",
+        rule_pack_hash=pack_hash(),
+        draft=draft,
+        evidence=evidence,
+        findings=findings,
+        period_method=chart.vimshottari.methodology if timing else None,
+        year_days=chart.vimshottari.year_days if timing else None,
+        coverage_end=horizon if timing else None,
+        checkpoints=tuple(checkpoints),
+        timeline=majors,
+        subperiods=subs,
+        diagrams=available,
+        omissions=tuple(omissions),
+    )
+
+
+def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -> LifeRevision:
+    import json
+
+    data = json.loads(store.export_report(owner, report_id, run))
+    if data["versions"]["kind"] != KIND:
+        raise LookupError("Life overview unavailable")
+    report = LifeRevision.model_validate(data["body"]["sections"]["life"])
+    if (report.revision_id, report.chart_id, report.snapshot_id) != (
+        report_id,
+        data["chart_id"],
+        data["snapshot_id"],
+    ):
+        raise ValueError("Life revision identity conflict")
+    return report
+
+
+def saved_life(
+    store: PrivateStore,
+    owner: str,
+    run: str,
+    *,
+    generation_id: UUID | None = None,
+    session_revision: LifeRevision | None = None,
+) -> LifeRevision:
+    snapshot = store.load(owner, run)
+    spec = JobSpec(kind=KIND, model_version="offline", rule_version=pack_hash(), template_version=TEMPLATE)
+    if session_revision:
+        expected = generate_life(snapshot)
+        if (
+            session_revision.model_copy(
+                update={"revision_id": expected.revision_id, "created_at": expected.created_at}
+            )
+            != expected
+        ):
+            raise ValueError("Life revision differs from the selected chart and approved rule pack")
+        generation_id = UUID(session_revision.revision_id)
+    job = store.create_job(owner, run, spec, generation_id=generation_id)
+    claim = store.claim(owner, job)
+    if claim is None:
+        report_id = store.completed_report(owner, job)
+        if report_id:
+            return read_saved_life(store, owner, run, report_id)
+        raise JobPending("A life overview for this request is already being generated.")
+    revision = session_revision or generate_life(snapshot)
+    store.complete(
+        owner,
+        claim,
+        ReportBody(sections={"life": revision.model_dump(mode="json")}),
+        revision_id=UUID(revision.revision_id),
+    )
+    return revision

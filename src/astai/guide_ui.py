@@ -15,7 +15,7 @@ from astai.private_ui import _local_store, widget_key
 
 def _render(report, saved_at):
     st.caption(f"Revision {report.revision_id} · generated {report.created_at.isoformat()} · "
-               f"{report.mode} · {report.backend} · snapshot {report.snapshot_id[:12]}")
+               f"{report.mode} · {report.backend} · calculation {report.chart_id[:12]} · snapshot {report.snapshot_id[:12]}")
     st.write(f"Traditional reading · {report.direction} direction · {report.confidence} confidence")
     st.caption(report.rationale)
     if report.mode == "offline fallback":
@@ -60,7 +60,7 @@ def _render(report, saved_at):
 def career_guide(snapshot, directory, config):
     state = st.session_state
     st.header("Career guide")
-    st.caption(f"Analysis instant {snapshot.as_of.isoformat()} · change it in Career evidence.")
+    st.caption(f"Analysis instant {snapshot.as_of.isoformat()}.")
     if state.get("astai_draft_signature") != state.get("astai_chart_request_signature"):
         st.info("Recalculate the edited birth details to generate or open their guide.")
         return
