@@ -1,4 +1,5 @@
 """Paginated, self-contained exports of an existing career revision."""
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -12,7 +13,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
 
-from astai.guide_writer import ReportRevision, TITLES, displayed_facts
+from astai.guide_writer import ReportRevision, TITLES, displayed_facts, period_convention
 
 FONT = Path(reportlab.__file__).parent / "fonts"
 pdfmetrics.registerFont(TTFont("GuideText", str(FONT / "Vera.ttf")))
@@ -21,8 +22,9 @@ INK = colors.HexColor("#183437")
 ACCENT = colors.HexColor("#17635a")
 
 
-def report_pdf(report: ReportRevision, *, annex_only=False) -> bytes:
+def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime | None = None) -> bytes:
     buf = BytesIO()
+    stored_at = saved_at or report.chart_saved_at
     title = "Technical annex" if annex_only else "Career guide"
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=21*mm, rightMargin=21*mm,
         topMargin=24*mm, bottomMargin=21*mm, title=f"AstAI | {title}", author="AstAI", invariant=1)
@@ -77,10 +79,10 @@ def report_pdf(report: ReportRevision, *, annex_only=False) -> bytes:
     line("Technical annex", hero)
     line(f"Revision {report.revision_id}", small)
     for label, value in (("Chart", report.chart_id), ("Snapshot", report.snapshot_id),
-        ("Analysis instant", report.as_of.isoformat()), ("Chart saved", report.chart_saved_at.isoformat() if report.chart_saved_at else "Session chart at generation"),
+        ("Analysis instant", report.as_of.isoformat()), ("Chart saved", stored_at.isoformat() if stored_at else "Session chart at generation"),
         ("Guide created", report.created_at.isoformat()),
         ("Calculation", f"{report.engine_version} · {report.backend} · {report.method_profile}"),
-        ("Precision", report.precision), ("Rule pack", report.rule_pack_hash),
+        ("Period method", period_convention(report)), ("Precision", report.precision), ("Rule pack", report.rule_pack_hash),
         ("Writer", f"{report.mode} · {report.requested_model} requested · {report.writer_model} used"),
         ("Schema and instruction", f"{report.schema_version} · {report.draft.schema_version} · {report.prompt}"),
         ("Instruction digest", report.prompt_hash), ("Template", report.template),

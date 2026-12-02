@@ -21,7 +21,7 @@ from astai.career_guide import generate
 from astai.evidence import SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider, RATES
-from astai.guide_writer import TITLES
+from astai.guide_writer import TITLES, displayed_facts, period_convention
 from synthetic.chart_inputs import chart_requests
 
 # Frozen held-out cases, disjoint from F3 authoring seed 1701. Suppress optional
@@ -116,16 +116,22 @@ def mock_endpoint(variant):
 
 
 def blind_record(report):
-    facts = {r.key: r.value for r in report.evidence}
+    facts = {r.key: r for r in report.evidence}
     rows = [f"Analysis instant {report.as_of.isoformat()}", f"{report.direction} / {report.confidence}. {report.rationale}"]
     for section in report.draft.sections:
-        rows += [TITLES[section.id], section.interpretation, section.limitation]
+        rows += [TITLES[section.id], section.interpretation]
+        rows += [f"{f.key} · {f.value}" for f in displayed_facts(section, facts)]
+        rows.append(section.limitation)
         if section.experiment:
             rows.append(section.experiment)
-        rows += [f"{k} · {facts[k]}" for k in section.fact_ids]
-        rows.extend(section.finding_ids)
+        rows.extend((*section.finding_ids, *section.fact_ids))
+    rows += ["Technical annex", report.method_profile, report.backend, report.precision, period_convention(report)]
     for rule in report.rules:
-        rows.extend((rule.key, rule.meaning, rule.limit, rule.counterevidence, f"{rule.source} · {rule.locator}"))
+        rows.extend((f"{rule.key} r{rule.revision}", rule.meaning, rule.limit, rule.counterevidence,
+                     f"{rule.source} · {rule.locator}", f"{rule.school} · {rule.tier} · {rule.family} · {rule.direction}",
+                     rule.predicate, rule.variant, ", ".join(rule.fact_ids)))
+    for f in report.evidence:
+        rows.extend((f"{f.key} · {f.value}", f"{f.method} · {f.framework} · {f.audit_code}", " · ".join(f.sources)))
     rows.extend((*report.coverage, *report.omissions))
     return "\n\n".join(rows)
 
@@ -150,17 +156,23 @@ def run(output: Path, live=False):
                 (output / "synthetic-tension-annex.pdf").write_bytes(report_pdf(report, annex_only=True))
     Random(8107).shuffle(candidates)
     key, timings, data = [], defaultdict(list), defaultdict(list)
+    accepted = Counter()
     records = []
     for n, (i, model, repeat, report, expected) in enumerate(candidates):
         code = f"G{n + 1:03}"
         content = blind_record(report)
         (output / "blind" / f"{code}.txt").write_text(content)
-        key.append({"code": code, "case": i, "candidate": model, "repeat": repeat, "mode": report.mode,
+        provider_accepted = report.mode == "provider"
+        if provider_accepted:
+            accepted[model] += 1
+        key.append({"elapsed_ms": report.elapsed_ms, "usage": report.usage.model_dump(mode="json"),
+                    "provider_draft_accepted": provider_accepted, "code": code, "case": i, "candidate": model, "repeat": repeat, "mode": report.mode,
                     "snapshot": report.snapshot_id, "expected_rules": expected[0], "expected_direction": expected[1],
                     "expected_confidence": expected[2], "expected_values": expected[3], "text_sha256": sha256(content.encode()).hexdigest()})
         records.append((code, report, expected))
-        timings[model].append(report.elapsed_ms)
-        data[model].append(report.usage)
+        cohort = model if report.mode != "offline fallback" else model + " fallback"
+        timings[cohort].append(report.elapsed_ms)
+        data[cohort].append(report.usage)
     # Machine adjudication consumes anonymous revisions and independent raw-chart expectations.
     for code, report, (ids, direction, confidence, facts) in records:
         actual = {r.key: r.value for r in report.evidence}
@@ -180,7 +192,8 @@ def run(output: Path, live=False):
                        "max_estimated_usd_per_guide": max(v.estimated_usd+v.unconfirmed_max_usd for v in data[model])}
                for model, rows in timings.items()}
     summary = {"transport": "standard API" if live else "mock endpoint", "real_provider_spend_usd": None if live else 0,
-               "models_evaluated_live": list(RATES) if live else [], "human_ratings": "pending",
+               "models_evaluated_live": [model for model in RATES if live and accepted[model] == 2 * len(CASES)],
+               "accepted_candidate_drafts": {model: accepted[model] for model in RATES}, "human_ratings": "pending",
                "cases": len(CASES), "blind_outputs_checked": len(key), "observed_modes": dict(Counter(row["mode"] for row in key)),
                "metrics": metrics}
     (output / "summary.json").write_text(json.dumps(summary, indent=2))

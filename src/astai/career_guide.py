@@ -9,7 +9,8 @@ from uuid import UUID, uuid4
 
 from astai.career_ledger import build_career_packet
 from astai.evidence import ChartSnapshot
-from astai.guide_provider import MAX_USD, Provider, write
+from astai.guide_provider import Provider, write
+from astai.storage_config import MAX_GUIDE_USD
 from astai.guide_writer import (
     INSTRUCTION, PROMPT_VERSION, TEMPLATE, ReportRevision, RuleLine, Usage,
     deterministic_draft, evidence_line, outline, period_keys, validate_draft,
@@ -37,7 +38,7 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
     mode = "offline"
     if opt_in:
         if recovered:
-            usage = Usage(errors=("reclaimed_job_offline",), unconfirmed_max_usd=MAX_USD)
+            usage = Usage(errors=("reclaimed_job_offline",), unconfirmed_max_usd=MAX_GUIDE_USD)
         else:
             draft, usage = asyncio.run(write(provider, options, transport=transport))
         mode = "provider" if draft else "offline fallback"
@@ -56,12 +57,16 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
     meta = snapshot.chart.metadata
     uncertainty = snapshot.chart.input.birth_time_uncertainty_seconds
     precision = "Unspecified birth-time uncertainty" if uncertainty is None else f"Birth-time uncertainty ±{uncertainty:g} seconds"
+    timing_audited = any(a.code == "VIMSHOTTARI" and a.status not in ("WARNING", "NOT_COMPUTED")
+                         for a in snapshot.chart.audit)
     omissions = dict(packet.omissions)
     if not period_keys(snapshot):
         omissions.setdefault("vimshottari.MD_AD_PD", "Complete confirmed period chain unavailable at the chosen instant.")
     return ReportRevision(revision_id=uuid4().hex, chart_id=snapshot.chart_id, snapshot_id=snapshot.snapshot_id,
         as_of=snapshot.as_of, chart_saved_at=chart_saved_at, created_at=datetime.now(timezone.utc), engine_version=snapshot.engine_version,
         backend=meta.actual_ephemeris_backend, precision=precision,
+        period_year_days=snapshot.chart.vimshottari.year_days if timing_audited else None,
+        period_coverage_end=snapshot.chart.vimshottari.coverage_end if timing_audited else None,
         method_profile=f"{meta.zodiac} · {meta.ayanamsa} · {meta.parashari_house_system} · {meta.varga_profile} · {meta.node_model} nodes",
         rule_pack_hash=packet.rule_pack_hash, prompt_hash=PROMPT_HASH, requested_model=provider.model if opt_in else "offline",
         writer_model=provider.model if mode == "provider" else TEMPLATE,
@@ -96,7 +101,7 @@ def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, gene
         validate_draft(session_revision.draft, outline(pack, snapshot))
         for key in ("chart_id", "as_of", "rule_pack_hash", "evidence", "rules", "coverage", "omissions",
                     "confidence", "direction", "rationale", "precision", "method_profile", "engine_version",
-                    "backend", "template", "prompt", "prompt_hash"):
+                    "backend", "period_year_days", "period_coverage_end", "template", "prompt", "prompt_hash"):
             if getattr(session_revision, key) != getattr(authoritative, key):
                 raise ValueError("Session guide evidence differs from the saved calculation")
         generation_id = UUID(session_revision.revision_id)
@@ -117,7 +122,7 @@ def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, gene
         # Leave time for fenced publication when the private store uses a short lease.
         provider = replace(provider, seconds=min(provider.seconds, claim.deadline - store.clock() - 0.25))
     revision = session_revision or generate(snapshot, opt_in=opt_in, provider=provider, transport=transport,
-                                            recovered=claim.attempt > 1, chart_saved_at=datetime.fromtimestamp(saved_at, timezone.utc))
+                                            recovered=claim.attempt > 1, chart_saved_at=saved_at)
     store.complete(owner, claim, ReportBody(sections={"guide": revision.model_dump(mode="json")}),
                    revision_id=UUID(revision.revision_id))
     return revision

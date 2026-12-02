@@ -8,11 +8,12 @@ import streamlit as st
 from astai.career_guide import KIND, JobPending, generate, read_saved, saved_guide
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider
-from astai.guide_writer import TITLES, displayed_facts
+from astai.guide_writer import TITLES, displayed_facts, period_convention
+from astai.private_store import ExpiredJob
 from astai.private_ui import _local_store, widget_key
 
 
-def _render(report):
+def _render(report, saved_at):
     st.caption(f"Revision {report.revision_id} · generated {report.created_at.isoformat()} · "
                f"{report.mode} · {report.backend} · snapshot {report.snapshot_id[:12]}")
     st.write(f"Traditional reading · {report.direction} direction · {report.confidence} confidence")
@@ -32,11 +33,13 @@ def _render(report):
         if refs:
             st.markdown(" · ".join(f"[{k}](#guide-{k.replace('.', '-').lower()})" for k in refs))
     st.subheader("Technical annex")
-    st.caption("Chart saved " + (report.chart_saved_at.isoformat() if report.chart_saved_at else "in session at generation (no save date)"))
+    st.caption(f"Chart saved {saved_at.isoformat()}" if saved_at else "Session chart at generation")
+    st.caption(period_convention(report))
     st.caption(f"{report.method_profile} · {report.precision}")
     for rule in report.rules:
         st.subheader(rule.key, anchor="guide-" + rule.key.replace(".", "-").lower())
         st.write(rule.meaning, rule.limit, rule.counterevidence)
+        st.caption(f"Revision {rule.revision} · {rule.school} · {rule.tier} · {rule.family} · {rule.direction}")
         st.caption(f"{rule.predicate} · {rule.variant}")
         st.caption(f"{rule.source} · {rule.locator} · {rule.review_record}")
     for fact in report.evidence:
@@ -48,7 +51,7 @@ def _render(report):
             st.write(item)
     if st.checkbox("Prepare PDF downloads", key=widget_key("pdf_" + report.revision_id)):
         for annex, label in ((False, "Career guide with annex"), (True, "Technical annex")):
-            encoded = base64.b64encode(report_pdf(report, annex_only=annex)).decode("ascii")
+            encoded = base64.b64encode(report_pdf(report, annex_only=annex, saved_at=saved_at)).decode("ascii")
             filename = ("annex-" if annex else "career-") + report.revision_id + ".pdf"
             st.markdown(f'<a download="{filename}" href="data:application/pdf;base64,{encoded}">Download {label}</a>',
                         unsafe_allow_html=True)
@@ -62,12 +65,6 @@ def career_guide(snapshot, directory, config):
         st.info("Recalculate the edited birth details to generate or open their guide.")
         return
     provider = Provider.configured()
-    consent = False
-    if provider.available:
-        consent = st.checkbox(f"Send approved evidence references and writing options to Z.ai ({provider.model}) for this generation",
-                              key=widget_key("provider_" + snapshot.snapshot_id))
-    else:
-        st.caption("Deterministic offline writer")
     owner, run = state.get("private_owner"), state.get("private_open_run")
     saved = state.get("private_snapshot")
     store = _local_store(str(directory), config) if owner and run and saved and saved.snapshot_id == snapshot.snapshot_id else None
@@ -85,11 +82,31 @@ def career_guide(snapshot, directory, config):
                 report = history[selected]
         if not store:
             st.caption("Session only. Save this chart on this device to keep its guides and revision history.")
-        if st.button("Generate another career guide revision" if report else "Generate career guide",
-                     key=widget_key("gen_"+snapshot.snapshot_id+(reports[-1] if reports else next(reversed(history), "")))):
+        latest = reports[-1] if reports else next(reversed(history), "")
+        action_key = f"{snapshot.snapshot_id}/{run}/{latest}"
+        retry_key = "guide_retry_" + action_key
+        retry = state.get(retry_key)
+        consent = False
+        if provider.available:
+            consent = st.checkbox(
+                f"Send approved evidence references and writing options to Z.ai ({provider.model}) for this generation",
+                key=widget_key(f"provider_{action_key}/{retry}"))
+        else:
+            st.caption("Deterministic offline writer")
+        label = "Generate another career guide revision" if report else "Generate career guide"
+        if retry:
+            label = "Start a new guide after the expired request"
+        if st.button(label, key=widget_key(f"gen_{action_key}/{retry}")):
             if store:
-                report = saved_guide(store, owner, run, opt_in=consent, provider=provider,
-                                     generation_id=uuid5(NAMESPACE_URL, f"{run}/{reports[-1]}/{consent}") if reports else None)
+                generation = uuid5(NAMESPACE_URL, f"{run}/{latest}/{consent}") if reports else None
+                if retry:
+                    generation = uuid5(NAMESPACE_URL, f"{generation}/{retry}/{consent}")
+                try:
+                    report = saved_guide(store, owner, run, opt_in=consent, provider=provider, generation_id=generation)
+                except ExpiredJob:
+                    state[retry_key] = (retry or 0) + 1
+                    st.rerun()
+                state.pop(retry_key, None)
                 # Rotate the history picker so its default becomes the newest revision.
                 state["guide_history_generation"] = report.revision_id
                 st.rerun()
@@ -98,7 +115,7 @@ def career_guide(snapshot, directory, config):
                 state["session_guides"] = [*state.get("session_guides", ()), new]
                 st.rerun()
         if report:
-            _render(report)
+            _render(report, store.saved_at(owner, run) if store else None)
     except JobPending as exc:
         st.info(str(exc))
     except (LookupError, ValueError, OSError, sqlite3.Error, RuntimeError):

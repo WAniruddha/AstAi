@@ -167,7 +167,8 @@ def test_library_idempotency_reopen_export_and_ownership(tmp_path, monkeypatch):
     for fmt in ("pdf", "annex"):
         raw = api.get(resource, headers=auth, params={"format": fmt})
         assert raw.headers["content-type"] == "application/pdf" and "no-store" in raw.headers["cache-control"]
-        assert first["revision_id"] in pdf_pages(raw.content)[1]
+        text = pdf_pages(raw.content)[1]
+        assert first["revision_id"] in text and raw.headers["X-AstAI-Chart-Saved-At"] in text
     for attack, owner in [(resource, b), (resource.replace(run, other), b), (resource.replace(run, also_a), a)]:
         assert api.get(attack, headers={"Authorization": "Bearer "+owner}, params={"format": "pdf"}).status_code == 404
     assert api.post(url, headers=auth, json={"findings":[]}).status_code == 422
@@ -199,6 +200,7 @@ def test_held_out_blind_run_and_release_budgets(signed, tmp_path):
     for sheet in (tmp_path / "blind").glob("*.txt"):
         text = sheet.read_text()
         assert "glm-" not in text and "Deterministic offline writer" not in text
+        assert "SIDEREAL_STANDARD" in text and "/whole_sign_houses/" in text
     assert len({s.snapshot_id for s in charts().values()}) == 12
 
 
@@ -209,6 +211,8 @@ def test_ui_generate_export_regenerate_save_and_reopen(tmp_path, monkeypatch):
     calculate(ui, "Synthetic guide reader")
     click(ui, "Generate career guide")
     first = ui.session_state["session_guides"][0]
+    click(ui, "Recalculate Kundali")
+    assert ui.session_state["session_guides"][0] == first
     assert first.mode == "offline" and not (tmp_path / "device").exists()
     next(w for w in ui.checkbox if w.label == "Prepare PDF downloads").check().run()
     assert sum("data:application/pdf" in w.value for w in ui.markdown) == 2
@@ -220,6 +224,7 @@ def test_ui_generate_export_regenerate_save_and_reopen(tmp_path, monkeypatch):
     picker = next(w for w in ui.selectbox if w.label == "Saved career guide revision")
     assert picker.options == [second.revision_id, first.revision_id]
     picker.select(first.revision_id).run()
+    assert any("Chart saved " in row.value and "T" in row.value for row in ui.caption)
     assert any(first.revision_id in row.value for row in ui.caption)
     click(ui, "Generate another career guide revision")
     assert len(next(w for w in ui.selectbox if w.label == "Saved career guide revision").options) == 3
@@ -285,3 +290,50 @@ def test_provider_crash_reclaim_stays_within_original_budget(tmp_path):
     r = saved_guide(store, owner, run, opt_in=True, provider=PROVIDER, transport=httpx.MockTransport(crashed))
     assert r.mode == "offline fallback" and r.usage.errors == ("reclaimed_job_offline",)
     assert store.load(owner, run).snapshot_id == r.snapshot_id
+
+
+def test_expired_first_job_allows_new_ui_request_and_resets_consent(tmp_path, monkeypatch):
+    from test_private_library_ui import calculate, click, start_app
+    from astai.private_store import ExpiredJob
+    import astai.guide_ui as module
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path / "device"))
+    monkeypatch.setattr(Provider, "configured", classmethod(lambda cls: PROVIDER))
+    ui = start_app()
+    calculate(ui, "Synthetic retry")
+    click(ui, "Save on this device")
+    backend = module.saved_guide
+    calls = []
+    def run(*args, **kw):
+        calls.append((kw["generation_id"], kw["opt_in"]))
+        if len(calls) == 1:
+            raise ExpiredJob("test expiry")
+        return backend(*args, **kw, transport=evaluation.mock_endpoint(0))
+    monkeypatch.setattr(module, "saved_guide", run)
+    next(w for w in ui.checkbox if w.label.startswith("Send approved")).check().run()
+    click(ui, "Generate career guide")
+    assert next(w for w in ui.checkbox if w.label.startswith("Send approved")).value is False
+    next(w for w in ui.checkbox if w.label.startswith("Send approved")).check().run()
+    click(ui, "Start a new guide after the expired request")
+    assert calls[0] == (None, True) and calls[1][0] is not None and calls[1][1]
+    assert next(w for w in ui.checkbox if w.label.startswith("Send approved")).value is False
+
+
+def test_omitted_timeline_and_unsupported_roles_have_no_evidence_labels(signed):
+    r = generate(charts()[2])
+    assert r.period_year_days is None and r.period_coverage_end is None
+    roles = next(s for s in r.draft.sections if s.id == "roles")
+    assert not roles.finding_ids and not roles.fact_ids
+    assert "lack a reviewed rule" in roles.limitation
+    assert all(not f.key.startswith("vimshottari.") for f in r.evidence)
+
+
+def test_fallback_guides_excluded_from_live_candidate_quality(signed, tmp_path, monkeypatch):
+    monkeypatch.setattr(Provider, "configured", classmethod(lambda cls: replace(PROVIDER, max_cost=.000001)))
+    async def no_calls(*args):
+        pytest.fail("Budget gate must avoid live transport")
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", no_calls)
+    summary = evaluation.run(tmp_path, live=True)
+    assert not summary["models_evaluated_live"]
+    assert summary["accepted_candidate_drafts"] == {"glm-5.3-flash": 0, "glm-5.3": 0}
+    assert summary["observed_modes"] == {"offline": 12, "offline fallback": 48}
+    assert "glm-5.3" not in summary["metrics"]

@@ -8,16 +8,14 @@ import time
 import httpx
 from pydantic import ValidationError
 
-from astai.storage_config import settings
+from astai.storage_config import DEFAULT_WRITER_TIMEOUT, MAX_GUIDE_USD, MAX_OUTPUT_TOKENS, MAX_WRITER_TIMEOUT, settings
 from astai.guide_writer import INSTRUCTION, ReportDraft, Section, Usage, validate_draft
 
 ENDPOINT = "https://api.z.ai/api/paas/v4/chat/completions"
 # Uncached input/output USD per million tokens. docs.z.ai/guides/overview/pricing
 RATES = {"glm-5.3-flash": (0.15, 0.50), "glm-5.3": (1.40, 4.40)}
-OUTPUT_LIMIT = 3500
 INPUT_LIMIT = 18000
 BODY_LIMIT = 96000
-MAX_USD = 0.10
 
 
 @dataclass(frozen=True)
@@ -25,9 +23,9 @@ class Provider:
     enabled: bool = False
     model: str = "glm-5.3-flash"
     key: str = field(default="", repr=False)
-    seconds: float = 45.0
-    max_cost: float = MAX_USD
-    output_limit: int = OUTPUT_LIMIT
+    seconds: float = DEFAULT_WRITER_TIMEOUT
+    max_cost: float = MAX_GUIDE_USD
+    output_limit: int = MAX_OUTPUT_TOKENS
 
     @classmethod
     def configured(cls):
@@ -37,8 +35,8 @@ class Provider:
 
     @property
     def available(self):
-        return (self.enabled and self.model in RATES and bool(self.key) and 0 < self.seconds <= 90
-                and 0 < self.max_cost <= MAX_USD and 0 < self.output_limit <= OUTPUT_LIMIT)
+        return (self.enabled and self.model in RATES and bool(self.key) and 0 < self.seconds <= MAX_WRITER_TIMEOUT
+                and 0 < self.max_cost <= MAX_GUIDE_USD and 0 < self.output_limit <= MAX_OUTPUT_TOKENS)
 
 
 def price(model, prompt, completion):

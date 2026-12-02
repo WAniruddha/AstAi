@@ -231,9 +231,11 @@ def _birth_controls() -> None:
         except Exception:
             st.error("Calculation failed. Check the confirmed inputs and ephemeris settings.")
         else:
-            st.session_state.pop("session_guides", None)
-            st.session_state.pop("private_open_run", None)
-            st.session_state.pop("private_snapshot", None)
+            if (stored_signature != current_signature or stored_chart is None
+                    or stored_chart.model_dump(mode="json") != calculated_chart.model_dump(mode="json")):
+                st.session_state.pop("session_guides", None)
+                st.session_state.pop("private_open_run", None)
+                st.session_state.pop("private_snapshot", None)
             st.session_state["astai_chart"] = calculated_chart
             st.session_state["astai_coordinate_source"] = coordinate_source
             st.session_state["astai_chart_request_signature"] = current_signature

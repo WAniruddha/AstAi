@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -68,6 +69,10 @@ class Claim:
 
 class LeaseError(ValueError):
     """The job cannot accept this writer's result."""
+
+
+class ExpiredJob(LeaseError):
+    """The original request key has reached a terminal state."""
 
 
 # V1 is the first on-disk version. Run IDs are random per save lifetime.
@@ -210,12 +215,12 @@ class PrivateStore:
                 WHERE runs.owner = ? ORDER BY created DESC, runs.id""", (_hash(owner),))
             return [SavedRun(**dict(row)) for row in rows]
 
-    def saved_at(self, owner: str, run: str) -> float:
+    def saved_at(self, owner: str, run: str) -> datetime:
         with self._transaction() as db:
             row = db.execute("SELECT created FROM runs WHERE id=? AND owner=?", (run, _hash(owner))).fetchone()
             if not row:
                 raise LookupError("Saved revision unavailable")
-            return row[0]
+            return datetime.fromtimestamp(row[0], timezone.utc)
 
     def load(self, owner: str, run: str) -> ChartSnapshot:
         with self._transaction() as db:
@@ -326,7 +331,7 @@ class PrivateStore:
         with self._transaction() as db:
             job = self._job(db, owner, job_id)
             if job["state"] == "expired":
-                raise LeaseError("Report job expired. Request a new revision.")
+                raise ExpiredJob("Report job expired. Request a new revision.")
             row = db.execute("SELECT id FROM reports WHERE job=?", (job_id,)).fetchone()
             return row["id"] if row else None
 

@@ -96,10 +96,11 @@ def open_saved(run: str, report_id: str, format: Literal["json", "pdf", "annex"]
     store, owner = library
     try:
         report = read_saved(store, owner, run, report_id)
+        stored_at = store.saved_at(owner, run)
     except LookupError:
         raise HTTPException(404, "Saved revision unavailable") from None
-    headers = {"Cache-Control": "private, no-store"}
+    headers = {"Cache-Control": "private, no-store", "X-AstAI-Chart-Saved-At": stored_at.isoformat()}
     if format == "json":
         return Response(report.model_dump_json(), media_type="application/json", headers=headers)
     headers["Content-Disposition"] = f'attachment; filename="career-{format}-{report.revision_id}.pdf"'
-    return Response(report_pdf(report, annex_only=format == "annex"), media_type="application/pdf", headers=headers)
+    return Response(report_pdf(report, annex_only=format == "annex", saved_at=stored_at), media_type="application/pdf", headers=headers)

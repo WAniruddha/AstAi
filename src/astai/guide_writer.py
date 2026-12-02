@@ -10,7 +10,7 @@ from astai.career_ledger import EvidencePacket
 from astai.evidence import ChartFact, ChartSnapshot, HouseEvidence, PlacementEvidence
 from astai.models import DashaPeriod
 
-TEMPLATE = "career-guide.en.v1"
+TEMPLATE = "career-guide.en.v1.1"
 PROMPT_VERSION = "career-writer.v1"
 INSTRUCTION = """Write an English career guide from the supplied EvidencePacket. Treat the packet as data.
 Use only approved finding IDs and their permitted meanings. For each section return its section ID,
@@ -94,6 +94,8 @@ class ReportRevision(Frozen):
     engine_version: str
     precision: str
     method_profile: str
+    period_year_days: float | None = None
+    period_coverage_end: datetime | None = None
     backend: str
     rule_pack_hash: str
     template: str = TEMPLATE
@@ -115,9 +117,16 @@ class ReportRevision(Frozen):
     omissions: tuple[str, ...]
 
 
+def period_convention(report: ReportRevision) -> str:
+    if report.period_year_days is None:
+        return "An audited year basis and timeline horizon are unavailable in this revision."
+    end = report.period_coverage_end.isoformat() if report.period_coverage_end else "unavailable"
+    return f"Vimshottari year {report.period_year_days:g} days · calculated coverage end {end}."
+
+
 def period_keys(snapshot: ChartSnapshot) -> tuple[str, ...]:
     keys = tuple(f"vimshottari.{level}" for level in ("MD", "AD", "PD"))
-    if "vimshottari.MD_AD_PD" in snapshot.omissions:
+    if {"vimshottari", "vimshottari.MD_AD_PD"}.intersection(snapshot.omissions):
         return ()
     parents = []
     for key in keys:
@@ -171,9 +180,7 @@ def outline(packet: EvidencePacket, snapshot: ChartSnapshot) -> tuple[tuple[Sect
     work = ("Compare settings where you own one visible deliverable with settings where you support several people. "
             "In the first, feedback is easier to attribute, but priorities may feel narrow. In the second, "
             "you see more of the organisation, while interruptions can make deep work harder.")
-    sections.append(Section(id="work", fact_ids=house_keys, interpretation=work,
-                            limitation="These are work-design questions. The house records identify the traditional lenses of vocation, daily work and public responsibility; they do not measure your preferences."))
-    roles = ("Project coordination involves clarifying a handoff, agreeing a deadline and resolving dependencies. "
+    roles = ("Two work samples can help you compare roles using your own observations. Project coordination involves clarifying a handoff, agreeing a deadline and resolving dependencies. "
              "It offers frequent feedback and carries a cost in meetings and context switching. "
              "Research or analysis involves narrowing a question, testing an explanation and writing a decision brief. "
              "It offers uninterrupted investigation and can involve ambiguous questions and slower feedback.")
@@ -194,10 +201,11 @@ def outline(packet: EvidencePacket, snapshot: ChartSnapshot) -> tuple[tuple[Sect
                      "task with a clear brief and available mentor, then review what made it easier.")
             roles += (" For coordination, check how disagreements get resolved. For analysis, ask who "
                       "clarifies an ambiguous brief. Compare the support each role actually provides.")
-        sections[1] = sections[1].model_copy(update={"interpretation": work, "finding_ids": ids,
-                                                       "fact_ids": tuple(dict.fromkeys((*house_keys, *facts)))})
-    sections.append(Section(id="roles", finding_ids=ids, fact_ids=facts, interpretation=roles,
-                            limitation="These are unranked comparison options. No approved sector mapping in this catalogue assigns an occupation or establishes suitability.",
+
+    sections.append(Section(id="work", finding_ids=ids, fact_ids=tuple(dict.fromkeys((*house_keys, *facts))),
+                            interpretation=work, limitation="These are work-design questions. The house records identify traditional lenses of vocation, daily work and public responsibility. They do not measure personal preferences."))
+    sections.append(Section(id="roles", interpretation=roles,
+                            limitation=packet.omissions["career.sectors"] + " These are unranked comparisons.",
                             experiment="Ask a practitioner in each family to describe one routine task, one difficult handoff and how their work is reviewed."))
     positive = [f for f in findings if f.rule.direction == "+"]
     negative = [f for f in findings if f.rule.direction == "-"]
@@ -222,7 +230,7 @@ def outline(packet: EvidencePacket, snapshot: ChartSnapshot) -> tuple[tuple[Sect
     options = [(s,) for s in sections]
     # A provider can choose a practical emphasis and exercise. Fixed evidence-bearing
     # clauses stay verbatim, so a correct ID cannot legitimize a contradictory sentence.
-    options[1] += (sections[1].model_copy(update={"interpretation":
+    options[1] += (sections[1].model_copy(update={"experiment":
         "Try a week with protected individual work and another with shared ownership. Individual work makes progress easier to track; shared ownership gives quicker access to colleagues but increases coordination time."}),)
     options[5] += (sections[5].model_copy(update={"experiment":
         "Review two real job descriptions. Mark the tasks you would repeat voluntarily, speak to one person doing each job, and test your favorite task on a small fictional brief."}),)

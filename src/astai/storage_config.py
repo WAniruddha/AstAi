@@ -25,13 +25,19 @@ class StorageConfig(BaseModel):
         return self
 
 
+DEFAULT_WRITER_TIMEOUT = 45.0
+MAX_WRITER_TIMEOUT = 90.0
+MAX_GUIDE_USD = 0.10
+MAX_OUTPUT_TOKENS = 3500
+
+
 class WriterSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     enabled: bool = False
     model: Literal["glm-5.3-flash", "glm-5.3"] = "glm-5.3-flash"
-    timeout_seconds: float = Field(default=45, gt=0, le=90)
-    max_cost_usd: float = Field(default=0.10, gt=0, le=0.10)
-    max_output_tokens: int = Field(default=3500, gt=0, le=3500)
+    timeout_seconds: float = Field(default=DEFAULT_WRITER_TIMEOUT, gt=0, le=MAX_WRITER_TIMEOUT)
+    max_cost_usd: float = Field(default=MAX_GUIDE_USD, gt=0, le=MAX_GUIDE_USD)
+    max_output_tokens: int = Field(default=MAX_OUTPUT_TOKENS, gt=0, le=MAX_OUTPUT_TOKENS)
 
 
 class Settings(BaseModel):
