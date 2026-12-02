@@ -8,7 +8,7 @@ from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
-from astai.india_places import find_india_place, india_states, places_for_state
+from astai.india_places import INDIA_PLACES, find_india_place, india_states, places_for_state
 from astai.presentation import lagna_house_rows, planetary_position_rows
 from astai.product_inputs import (
     D7_METHOD_OPTIONS,
@@ -32,17 +32,21 @@ runtime = resolve_ephemeris_runtime()
 min_dob, max_dob = birth_date_bounds()
 states = india_states()
 default_state = "Maharashtra"
-state_index = states.index(default_state) if default_state in states else 0
 
 
 def _birth_controls() -> None:
     """Render the confirmed product intake."""
 
+    # The initial values belong to this opening of the form. Streamlit keeps subsequent
+    # edits in the widgets until another revision is opened or the session is cleared.
+    birth = st.session_state.get("opened_birth")
+    saved_place = next((p for p in INDIA_PLACES if birth and p.label == birth.place_name), None)
+
     st.header("Birth details")
-    name = st.text_input("Name", value="", key=widget_key("birth_name"))
+    name = st.text_input("Name", value=(birth.name or "") if birth else "", key=widget_key("birth_name"))
     dob = st.date_input(
         "Date of birth", key=widget_key("birth_date"),
-        value=None,
+        value=birth.date_of_birth if birth and min_dob <= birth.date_of_birth <= max_dob else None,
         min_value=min_dob,
         max_value=max_dob,
         format="DD/MM/YYYY",
@@ -50,29 +54,32 @@ def _birth_controls() -> None:
     )
     tob = st.time_input(
         "Time of birth", key=widget_key("birth_time"),
-        value=None,
+        value=birth.time_of_birth if birth else None,
         step=1,
         help="Enter the recorded birth time as accurately as available, including seconds when known.",
     )
 
     st.subheader("Birth place")
     st.selectbox("Country", ["India"], index=0, disabled=True)
-    state = st.selectbox("State / Union Territory", states, index=state_index, key=widget_key("birth_state"))
+    initial_state = saved_place.state if saved_place else default_state
+    state = st.selectbox("State / Union Territory", states, index=states.index(initial_state),
+                         key=widget_key("birth_state"))
     state_places = places_for_state(state)
     place_names = [place.name for place in state_places]
     place_name = st.selectbox(
         "City / town",
         place_names,
-        index=None,
+        index=place_names.index(saved_place.name) if saved_place and saved_place.state == state else None,
         key=widget_key(f"birth_place_{state}"),
         help="Type while this list is open to filter the built-in India place catalog.",
     )
     stored_chart = st.session_state.get("astai_chart")
     if place_name is None:
+        if birth and saved_place is None:
+            st.info("The saved birthplace is outside the current catalog. Choose a city to calculate a new chart.")
+            return
         st.info("Choose a city or town to resolve the birth coordinates.")
         if stored_chart is not None:
-            # F2 review: reopening a saved chart also reaches this empty-draft branch.
-            # See the two-revision walkthrough in docs/plan/README.md.
             st.warning("Birth place is incomplete. The displayed chart is the last confirmed calculation.")
         return
     selected_place = find_india_place(state, place_name)
@@ -83,9 +90,13 @@ def _birth_controls() -> None:
         f"{selected_place.longitude:.6f}° · {selected_place.timezone}"
     )
 
+    saved_override = (
+        selected_place == saved_place
+        and st.session_state.get("opened_coordinate_source") == "manual_override"
+    )
     exact_coordinates = st.checkbox(
         "Use exact birth coordinates (optional)",
-        value=False,
+        value=saved_override,
         key=widget_key(f"exact_coordinates_{state}_{place_name}"),
         help=(
             "Leave this off to use the selected city's reference point. "
@@ -93,12 +104,13 @@ def _birth_controls() -> None:
         ),
     )
 
+    restore_coordinates = saved_override and exact_coordinates
     lat_col, lon_col = st.columns(2)
     latitude = lat_col.number_input(
         "Latitude",
         min_value=6.0,
         max_value=38.0,
-        value=float(selected_place.latitude),
+        value=birth.latitude if restore_coordinates else selected_place.latitude,
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
@@ -109,7 +121,7 @@ def _birth_controls() -> None:
         "Longitude",
         min_value=68.0,
         max_value=98.0,
-        value=float(selected_place.longitude),
+        value=birth.longitude if restore_coordinates else selected_place.longitude,
         step=0.000001,
         format="%.6f",
         disabled=not exact_coordinates,
@@ -120,7 +132,7 @@ def _birth_controls() -> None:
         "Elevation (m, optional)",
         min_value=-50.0,
         max_value=8600.0,
-        value=0.0,
+        value=birth.elevation_m if restore_coordinates else 0.0,
         step=1.0,
         format="%.1f",
         disabled=not exact_coordinates,
@@ -140,7 +152,8 @@ def _birth_controls() -> None:
         node_model = st.selectbox(
             "Rahu / Ketu model",
             ["mean", "true"],
-            index=0,
+            index=1 if birth and birth.node_model == "true" else 0,
+            key=widget_key("node_model"),
             help=(
                 "Mean and True Rahu/Ketu are different node models. "
                 "Changing this setting requires recalculation."
@@ -150,7 +163,8 @@ def _birth_controls() -> None:
         d7_method_label = st.selectbox(
             "D7 (Saptamsa) method",
             d7_labels,
-            index=0,
+            index=d7_labels.index(d7_profile_label(birth.varga_profile)) if birth else 0,
+            key=widget_key("d7_method"),
             help=(
                 "This affects D7 only. D1, D2, D9, D10 and the other Vargas "
                 "remain on the frozen AstAi/Parashari formulas."
@@ -160,7 +174,7 @@ def _birth_controls() -> None:
         birth_time_uncertainty = st.number_input(
             "Birth-time uncertainty ± seconds (optional)",
             min_value=0.0, key=widget_key("time_uncertainty"),
-            value=None,
+            value=birth.birth_time_uncertainty_seconds if birth else None,
             step=1.0,
         )
         st.text_input("Parashari Bhava / Chalit", value="Sripati", disabled=True)

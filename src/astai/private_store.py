@@ -51,6 +51,9 @@ class SavedRun:
     id: str
     created: float
     expires: float
+    name: str | None = field(repr=False)
+    birth_date: str = field(repr=False)
+    birth_time: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -197,8 +200,13 @@ class PrivateStore:
 
     def list_runs(self, owner: str) -> list[SavedRun]:
         with self._transaction() as db:
-            rows = db.execute("SELECT id,created,expires FROM runs WHERE owner=? ORDER BY created DESC,id",
-                              (_hash(owner),))
+            # Read display fields from the original owned input, including for existing v1 saves.
+            rows = db.execute("""SELECT runs.id, created, expires,
+                    json_extract(inputs.payload, '$.name') AS name,
+                    json_extract(inputs.payload, '$.date_of_birth') AS birth_date,
+                    json_extract(inputs.payload, '$.time_of_birth') AS birth_time
+                FROM runs JOIN inputs ON inputs.run = runs.id
+                WHERE runs.owner = ? ORDER BY created DESC, runs.id""", (_hash(owner),))
             return [SavedRun(**dict(row)) for row in rows]
 
     def load(self, owner: str, run: str) -> ChartSnapshot:

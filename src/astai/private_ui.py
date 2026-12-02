@@ -13,6 +13,7 @@ import streamlit as st
 
 from astai.evidence import ChartSnapshot, project_snapshot
 from astai.private_store import PrivateStore, new_owner_key
+from astai.product_inputs import calculation_request_signature
 from astai.storage_config import StorageConfig
 
 
@@ -92,6 +93,13 @@ def _load_saved(store: PrivateStore, owner: str, run: str) -> None:
     # Clear the previous chart and draft widgets before displaying the owned revision.
     _clear()
     st.session_state[widget_key("astai_analysis_time")] = saved.as_of.isoformat()
+    # Restore the picker too. Opening an older revision must keep export and delete on it.
+    st.session_state[widget_key("saved_revision")] = run
+    st.session_state["opened_birth"] = saved.chart.input
+    st.session_state["opened_coordinate_source"] = saved.coordinate_source
+    st.session_state["astai_chart_request_signature"] = (
+        calculation_request_signature(saved.chart.input), saved.coordinate_source
+    )
     st.session_state.update(private_owner=owner, private_open_run=run, private_snapshot=saved,
                             astai_chart=saved.chart, astai_coordinate_source=saved.coordinate_source)
     st.rerun()
@@ -122,6 +130,7 @@ def _library_controls(directory: Path, config: StorageConfig) -> None:
             store = _local_store(str(directory), config)
             owner = owner or new_owner_key()
             run = store.save(owner, snapshot)
+            state[widget_key("saved_revision")] = run
             state.update(private_owner=owner, private_open_run=run, private_snapshot=snapshot)
             st.rerun()
 
@@ -144,19 +153,28 @@ def _library_controls(directory: Path, config: StorageConfig) -> None:
     if not runs:
         st.caption("No saved charts.")
         return
-    # Labels carry random revision IDs and expiry only.
-    labels = {row.id: f"{row.id[:12]} · expires {datetime.fromtimestamp(row.expires, timezone.utc):%Y-%m-%d %H:%M UTC}"
-              for row in runs}
-    run = st.selectbox("Saved revision", list(labels), format_func=labels.get)
-    if st.button("Open saved chart"):
+    by_id = {row.id: row for row in runs}
+
+    def revision_label(run_id: str) -> str:
+        row = by_id[run_id]
+        saved_at = datetime.fromtimestamp(row.created, timezone.utc)
+        return (f"{row.name or 'Unnamed chart'} · {row.birth_date} {row.birth_time} · "
+                f"saved {saved_at:%Y-%m-%d %H:%M:%S UTC} · {row.id[:12]}")
+
+    run = st.selectbox("Saved revision", list(by_id), format_func=revision_label,
+                       key=widget_key("saved_revision"))
+    expires = datetime.fromtimestamp(by_id[run].expires, timezone.utc)
+    st.caption(f"Selected revision expires {expires:%Y-%m-%d %H:%M UTC}.")
+    # A stale click from another tab or an expiry must never act on the next row.
+    if st.button("Open saved chart", key=widget_key(f"open_{run}")):
         _load_saved(store, owner, run)
-    if st.button("Renew saved chart"):
+    if st.button("Renew saved chart", key=widget_key(f"renew_{run}")):
         store.renew(owner, run)
         st.rerun()
-    if st.button("Delete saved chart and reports"):
+    if st.button("Delete saved chart and reports", key=widget_key(f"delete_{run}")):
         store.delete(owner, run)
         _reset(owner if store.list_runs(owner) else None)
-    if st.checkbox("Export saved revision", key=widget_key("export_revision")):
+    if st.checkbox("Export saved revision", key=widget_key(f"export_{run}")):
         download_json("Download saved chart JSON", "saved-chart.json", store.load(owner, run).model_dump_json())
         for report in store.list_reports(owner, run):
             download_json(f"Download report {report[:12]}", "saved-report.json", store.export_report(owner, report))

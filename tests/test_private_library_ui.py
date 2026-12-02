@@ -1,5 +1,8 @@
+import base64
 from datetime import date, time
+import json
 from pathlib import Path
+import re
 
 from streamlit.testing.v1 import AppTest
 
@@ -7,6 +10,16 @@ from streamlit.testing.v1 import AppTest
 def click(ui, label):
     next(button for button in ui.button if button.label == label).click().run()
     assert not ui.exception
+
+
+def download(ui, label):
+    html = next(row.value for row in ui.markdown if label in row.value)
+    encoded = re.search(r'data:application/json;base64,([^"]+)', html).group(1)
+    return json.loads(base64.b64decode(encoded))
+
+
+def revision_picker(ui):
+    return next(box for box in ui.selectbox if box.label == "Saved revision")
 
 
 def start_app():
@@ -37,14 +50,16 @@ def test_private_save_reopen_delete_two_sessions(tmp_path, monkeypatch):
     assert key in [item.value for item in first.code]
     click(second, "Save on this device")
     assert second.session_state["private_owner"] != key
-    assert first.session_state["private_open_run"] != next(
-        s for s in second.selectbox if s.label == "Saved revision").value
+    assert first.session_state["private_open_run"] != revision_picker(second).value
+    assert all("Fictional A" not in label for label in revision_picker(second).options)
     reopened = start_app()
     next(box for box in reopened.checkbox if box.label == "Reopen a saved library").check().run()
     next(field for field in reopened.text_input if field.label == "Recovery key").input(key).run()
     click(reopened, "Unlock saved charts")
     click(reopened, "Open saved chart")
     assert reopened.session_state["astai_chart"].input.name == "Fictional A"
+    assert not reopened.warning
+    assert reopened.sidebar.text_input[0].value == "Fictional A"
     next(box for box in reopened.checkbox if box.label == "Export saved revision").check().run()
     assert any("Download saved chart JSON" in row.value for row in reopened.markdown)
     click(reopened, "Delete saved chart and reports")
@@ -70,10 +85,6 @@ def test_idle_session_forgets_draft_chart_and_unlock_key(tmp_path, monkeypatch):
 
 
 def test_owned_exports_round_trip_and_logs_exclude_personal_values(tmp_path, monkeypatch, caplog):
-    import base64
-    import json
-    import re
-
     from astai.private_store import JobSpec, PrivateStore, ReportBody
 
     monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
@@ -88,11 +99,76 @@ def test_owned_exports_round_trip_and_logs_exclude_personal_values(tmp_path, mon
                                                model_version="local", template_version="t"))
     report = store.complete(owner, store.claim(owner, job), ReportBody(sections={"fixture": "text"}))
     next(box for box in ui.checkbox if box.label == "Export saved revision").check().run()
-    def download(label):
-        html = next(row.value for row in ui.markdown if label in row.value)
-        encoded = re.search(r'data:application/json;base64,([^"]+)', html).group(1)
-        return json.loads(base64.b64decode(encoded))
-    assert download("Download saved chart JSON")["chart"]["input"]["name"] == alias
-    assert download(f"Download report {report[:12]}")["report_id"] == report
+    assert download(ui, "Download saved chart JSON")["chart"]["input"]["name"] == alias
+    assert download(ui, f"Download report {report[:12]}")["report_id"] == report
     assert alias not in caplog.text
     assert owner not in caplog.text
+
+
+def test_open_export_and_delete_older_revision_by_birth_time(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    ui = start_app()
+    calculate(ui, "Pilot A")
+    ui.selectbox(key="birth_state").select("Karnataka").run()
+    ui.selectbox(key="birth_place_Karnataka").select("Bengaluru").run()
+    ui.checkbox(key="exact_coordinates_Karnataka_Bengaluru").check().run()
+    ui.number_input(key="latitude_Karnataka_Bengaluru_True").set_value(12.98)
+    ui.number_input(key="longitude_Karnataka_Bengaluru_True").set_value(77.59)
+    ui.number_input(key="elevation_Karnataka_Bengaluru_True").set_value(920.0)
+    ui.number_input(key="time_uncertainty").set_value(5.0)
+    ui.selectbox(key="node_model").select("true")
+    ui.selectbox(key="d7_method").select("AstroSage D7 published-table compatibility").run()
+    click(ui, "Recalculate Kundali")
+    click(ui, "Save on this device")
+    older = revision_picker(ui).value
+    ui.time_input[0].set_value(time(0, 1, 1)).run()
+    click(ui, "Recalculate Kundali")
+    click(ui, "Save on this device")
+    newer = revision_picker(ui).value
+    assert older != newer
+
+    picker = revision_picker(ui)
+    assert len(picker.options) == 2
+    for run, birth_time in [(older, "00:00:01"), (newer, "00:01:01")]:
+        label = picker.format_func(run)
+        assert "Pilot A" in label and f"2000-02-29 {birth_time}" in label and "saved " in label
+
+    picker.select(older).run()
+    click(ui, "Open saved chart")
+    assert revision_picker(ui).value == older
+    assert ui.date_input[0].value == date(2000, 2, 29)
+    assert ui.time_input[0].value == time(0, 0, 1)
+    assert not ui.warning
+    ui.time_input[0].set_value(time(0, 2, 1)).run()
+    assert any("last calculated result" in item.value for item in ui.warning)
+    next(box for box in ui.checkbox if box.label == "Export saved revision").check().run()
+    birth = download(ui, "Download saved chart JSON")["chart"]["input"]
+    assert (birth["time_of_birth"], birth["place_name"]) == ("00:00:01", "Bengaluru, Karnataka, India")
+    assert (birth["latitude"], birth["longitude"], birth["elevation_m"]) == (12.98, 77.59, 920.0)
+
+    click(ui, "Delete saved chart and reports")
+    assert len(revision_picker(ui).options) == 1
+    assert revision_picker(ui).value == newer
+    click(ui, "Open saved chart")
+    assert ui.time_input[0].value == time(0, 1, 1)
+    assert not ui.warning
+
+
+def test_deleting_a_stale_selection_leaves_the_other_revision_intact(tmp_path, monkeypatch):
+    from astai.private_store import PrivateStore
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    ui = start_app()
+    calculate(ui, "Pilot A")
+    click(ui, "Save on this device")
+    older = revision_picker(ui).value
+    ui.time_input[0].set_value(time(0, 1, 1)).run()
+    click(ui, "Recalculate Kundali")
+    click(ui, "Save on this device")
+    newer = revision_picker(ui).value
+    revision_picker(ui).select(older).run()
+    store = PrivateStore(tmp_path)
+    owner = ui.session_state["private_owner"]
+    store.delete(owner, older)  # Another session removes the selection before this click.
+    click(ui, "Delete saved chart and reports")
+    assert [row.id for row in store.list_runs(owner)] == [newer]
