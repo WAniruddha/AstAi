@@ -1,6 +1,7 @@
 """Read audited chart rows without recomputing planetary placements or period boundaries."""
 
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
@@ -28,13 +29,38 @@ class ChartDiagram(Frozen):
     sensitivity: str | None
 
 
-def diagrams(chart: ChartResponse) -> tuple[ChartDiagram, ...]:
+def available_vargas(chart: ChartResponse, omissions=()):
+    """An empty cell is meaningful only if all the chart's expected bodies were placed."""
     if not audited(chart, "SHODASHAVARGA"):
-        return ()
-    result = []
-    for index, v in enumerate(chart.shodashavarga):
-        if v.varga not in SPEC_BY_CODE or not v.placements:
+        return {}
+    expected = Counter(p.body for p in chart.planets)
+    codes = Counter(v.varga for v in chart.shodashavarga)
+    available = {}
+    for i, v in enumerate(chart.shodashavarga):
+        if not expected or v.varga not in SPEC_BY_CODE or codes[v.varga] != 1:
             continue
+        if v.varga in omissions or f"{v.varga}.placements" in omissions:
+            continue
+        if any(k.startswith(v.varga + ".") and k.endswith(".placement") for k in omissions):
+            continue
+        if not 0 <= v.ascendant_sign_index < 12 or SIGNS[v.ascendant_sign_index] != v.ascendant_sign:
+            continue
+        if Counter(p.body for p in v.placements) != expected:
+            continue
+        if any(
+            not 0 <= p.sign_index < 12
+            or p.sign != SIGNS[p.sign_index]
+            or p.house != (p.sign_index - v.ascendant_sign_index) % 12 + 1
+            for p in v.placements
+        ):
+            continue
+        available[v.varga] = (i, v)
+    return available
+
+
+def diagrams(chart: ChartResponse, omissions=()) -> tuple[ChartDiagram, ...]:
+    result = []
+    for index, v in available_vargas(chart, omissions).values():
         cells = tuple(
             SignCell(
                 sign=sign,
@@ -66,7 +92,11 @@ class PeriodRow(Frozen):
     source: str
 
     def contains(self, instant: datetime):
-        return self.start <= instant < self.end
+        return (
+            self.start.astimezone(timezone.utc)
+            <= instant.astimezone(timezone.utc)
+            < self.end.astimezone(timezone.utc)
+        )
 
 
 def period_rows(chart: ChartResponse, level: str, parent: PeriodRow | None = None):
@@ -94,10 +124,25 @@ def period_rows(chart: ChartResponse, level: str, parent: PeriodRow | None = Non
     return tuple(result)
 
 
-def enabled_views(chart: ChartResponse):
+def period_gaps(rows, start, end):
+    """Return uncovered ranges within the published part of a parent interval."""
+    cursor = start
+    gaps = []
+    for row in sorted(rows, key=lambda r: r.start):
+        if row.start >= end:
+            break
+        if cursor < row.start:
+            gaps.append((cursor, row.start))
+        cursor = max(cursor, row.end)
+    if cursor < end:
+        gaps.append((cursor, end))
+    return gaps
+
+
+def enabled_views(chart: ChartResponse, omissions=()):
     astro = audited(chart, "ASTRONOMY_COMPUTED")
     sidereal = audited(chart, "SIDEREAL_STANDARD")
-    divisions = diagrams(chart)
+    divisions = available_vargas(chart, omissions)
     sav = chart.ashtakavarga
     raw_sav = (
         audited(chart, "ASHTAKAVARGA_RAW")

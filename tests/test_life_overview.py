@@ -1,6 +1,22 @@
-from fastapi.testclient import TestClient
+from datetime import timedelta
+from functools import lru_cache
+from io import BytesIO
+from itertools import islice
+from uuid import uuid4
 
-from astai.api import app
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+import pytest
+
+from astai import life_rules
+from astai.api import app, chart_snapshot
+from astai.career_rules import Approval
+from astai.chart_explorer import diagrams, enabled_views, period_rows
+from astai.evidence import Omission, SnapshotRequest, project_snapshot
+from astai.life_report import generate_life, read_saved_life, saved_life, validate_life_draft
+from astai.private_store import PrivateStore, new_owner_key
+
+
 from synthetic.chart_inputs import chart_requests
 
 
@@ -27,24 +43,6 @@ def test_offline_overview_for_selected_calculation():
     assert not report["findings"] and all(c["omission"] for c in chapters[1:])
     assert len(set(c["reflection"] for c in chapters)) == len(chapters)
     assert len(report["timeline"]) >= 9 and report["mode"] == "offline"
-
-
-from datetime import timedelta
-from functools import lru_cache
-from io import BytesIO
-from itertools import islice
-from uuid import uuid4
-
-from pypdf import PdfReader
-import pytest
-
-from astai import life_rules
-from astai.api import chart_snapshot
-from astai.career_rules import Approval
-from astai.chart_explorer import diagrams, enabled_views, period_rows
-from astai.evidence import Omission, SnapshotRequest, project_snapshot
-from astai.life_report import generate_life, saved_life
-from astai.private_store import PrivateStore, new_owner_key
 
 
 @lru_cache
@@ -215,6 +213,11 @@ def test_three_destinations_chart_switch_and_saved_session(tmp_path, monkeypatch
     monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path / "device"))
     ui = start_app()
     calculate(ui, "Synthetic life A")
+    analysis = ui.text_input(key="astai_analysis_time").value
+    ui.text_input(key="astai_analysis_time").input("invalid instant").run()
+    assert not ui.exception and ui.selectbox(key="selected_varga_code").options
+    assert not any(b.label == "Generate life overview" for b in ui.button)
+    ui.text_input(key="astai_analysis_time").input(analysis).run()
     top = [tab.label for tab in ui.tabs]
     assert all(
         n in top for n in ("Career guide", "Life overview", "Charts and periods", "Vimshottari", "Audit")
@@ -259,3 +262,97 @@ def test_leap_day_life_course_is_chronological_and_bound_to_original_periods():
     later = next(c for c in r.checkpoints if c.title == "Calendar age 65")
     assert later.instant.date().isoformat() == "2065-02-28" and later.period.contains(later.instant)
     assert len({c.reflection for c in r.checkpoints}) == len(r.checkpoints)
+
+
+def test_incomplete_or_excluded_body_cannot_look_like_an_empty_sign():
+    snap = sample(0)
+    chart = snap.chart.model_copy(deep=True)
+    d24 = next(v for v in chart.shodashavarga if v.varga == "D24")
+    d24.placements.pop()
+    r = generate_life(project_snapshot(chart, snap.as_of))
+    assert set(CODES) - {d.code for d in r.diagrams} == {"D24"}
+    assert "D24" in next(c.omission for c in r.draft.sections if c.id == "learning")
+    omissions = {**snap.omissions, "D10.Moon.placement": Omission(reason="withheld body")}
+    r = generate_life(snap.model_copy(update={"omissions": omissions}))
+    assert "D10" not in {d.code for d in r.diagrams}
+
+
+def test_partial_subperiod_register_reports_the_specific_gap_and_reuses_admitted_fact():
+    base = sample(0)
+    chart = base.chart.model_copy(deep=True)
+    chart.shodashavarga = [v for v in chart.shodashavarga if v.varga != "D10"]
+    current = next(p for p in chart.vimshottari.antardashas if p.start <= base.as_of < p.end)
+    chart.vimshottari.antardashas.remove(current)
+    snapshot = project_snapshot(chart, base.as_of)
+    r = generate_life(snapshot)
+    work = next(ch for ch in r.draft.sections if ch.id == "work")
+    assert "D10.Jupiter.placement" in work.fact_ids and "unavailable in D10" not in work.omission
+    fact = next(f for f in r.evidence if f.key == "D10.Jupiter.placement")
+    assert fact.sources == tuple(snapshot.facts[fact.key].sources)
+    assert any(current.start.isoformat() in msg and current.end.isoformat() in msg for msg in r.omissions)
+
+
+def test_reopening_ambiguous_birth_time_preserves_original_report(tmp_path):
+    req = next(chart_requests(seed=505))
+    req["birth"].update(
+        date_of_birth="1945-10-14", time_of_birth="23:30:00", timezone="Asia/Kolkata", timezone_fold=1
+    )
+    snap = chart_snapshot(SnapshotRequest(**req))
+    first = generate_life(snap)
+    store, owner = PrivateStore(tmp_path), new_owner_key()
+    run = store.save(owner, snap)
+    saved = saved_life(store, owner, run, session_revision=first)
+    assert saved.revision_id == first.revision_id
+    assert read_saved_life(store, owner, run, first.revision_id).model_dump(mode="json") == first.model_dump(
+        mode="json"
+    )
+
+
+def test_life_writer_rejects_false_meanings_and_misplaced_valid_ids(monkeypatch):
+    snap = sample(19)
+    rule = next(r for r in life_rules.RULES if r.domain == "identity")
+    monkeypatch.setitem(
+        life_rules.APPROVALS,
+        rule.key,
+        Approval(rule_digest=rule.fingerprint, reviewer="Test reviewer", record="Fictional approval"),
+    )
+    report = generate_life(snap)
+    chapters, facts = report.draft.sections, report.evidence
+    (finding,) = report.findings
+    wrong = finding.model_copy(update={"meaning": "This placement identifies a profession."})
+    with pytest.raises(ValueError):
+        validate_life_draft(snap, report.draft, facts, (wrong,))
+    for i, change in (
+        (1, {"introduction": "This position guarantees a leadership role."}),
+        (1, {"fact_ids": chapters[2].fact_ids}),
+        (2, {"omission": None}),
+    ):
+        altered = list(chapters)
+        altered[i] = chapters[i].model_copy(update=change)
+        with pytest.raises(ValueError):
+            validate_life_draft(
+                snap, report.draft.model_copy(update={"sections": tuple(altered)}), facts, report.findings
+            )
+    forged = facts[0].model_copy(update={"sources": facts[-1].sources})
+    with pytest.raises(ValueError):
+        validate_life_draft(snap, report.draft, (forged, *facts[1:]), report.findings)
+
+
+def test_period_browser_leaves_missing_active_child_unselected():
+    from test_private_library_ui import calculate, start_app
+
+    ui = start_app()
+    calculate(ui, "Fictional missing subperiod")
+    chart = ui.session_state["astai_chart"].model_copy(deep=True)
+    periods = chart.vimshottari.antardashas
+    removed = periods.pop(len(periods) // 2)
+    midpoint = removed.start + (removed.end - removed.start) / 2
+    ui.session_state["astai_chart"] = chart
+    ui.text_input(key="astai_analysis_time").input(midpoint.isoformat()).run()
+    assert not ui.exception
+    assert any("No audited subperiod covers the pinned instant" in note.value for note in ui.info)
+    ad = next(box for box in ui.selectbox if box.label == "Select subperiod (AD)")
+    assert ad.value is None and ad.options
+    assert not any(box.label == "Select sub-subperiod (PD)" for box in ui.selectbox)
+    ad.set_value(0).run()
+    assert not ui.exception and any(box.label == "Select sub-subperiod (PD)" for box in ui.selectbox)

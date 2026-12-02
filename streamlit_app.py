@@ -358,7 +358,7 @@ def _render_varga_panel() -> None:
     current_chart = st.session_state.get("astai_chart")
     if current_chart is None:
         return
-    charts = {d.code:d for d in diagrams(current_chart)}
+    charts = {d.code:d for d in diagrams(current_chart, snapshot.omissions if snapshot else ())}
     codes = list(charts)
     if not codes:
         st.info("This calculation has no audited divisional placements.")
@@ -725,7 +725,7 @@ def _render_audit():
 
 
 with explorer_tab:
-    views = enabled_views(chart)
+    views = enabled_views(chart, snapshot.omissions if snapshot else ())
     with st.expander("Enabled systems for this calculation"):
         st.table([{"View": label, "Available method": method} for _,label,method in views])
     groups = list(dict.fromkeys(group for group,_,_ in views))

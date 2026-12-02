@@ -180,13 +180,15 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
             line(ch.reflection)
         line("Life-course calendar", heading)
         line(timing_note(report), small)
+        for reason in report.period_omissions:
+            line(reason, small)
         table(
             ("Checkpoint", "At", "Major period"),
             [
                 (
                     c.title,
                     c.instant.isoformat(" "),
-                    period_label(c.period) if c.period else "Outside available coverage",
+                    period_label(c.period) if c.period else "No published major period covers this instant",
                 )
                 for c in report.checkpoints
             ],
@@ -212,7 +214,7 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     line("Review and omissions", heading)
     for f in report.findings:
         line(
-            f"{f.key} · {f.meaning} · {f.limit} · {f.fact_id} · {f.predicate} · {f.locator} · {f.reviewer} · {f.review_record}",
+            f"{f.key} · {f.meaning} · {f.limit} · {f.fact_id} · {f.predicate} · {f.locator} · {f.school} · {f.tier} · {f.technique} · {f.direction} · {f.reviewer} · {f.review_record}",
             small,
         )
     for reason in report.omissions:

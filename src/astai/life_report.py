@@ -9,11 +9,20 @@ from zoneinfo import ZoneInfo
 from astai import life_rules
 from astai.career_guide import JobPending
 from astai.career_rules import digest
-from astai.chart_explorer import ChartDiagram, PeriodRow, audited, diagrams, period_rows
-from astai.evidence import ChartSnapshot, whole_sign_house_fact
+from astai.chart_explorer import (
+    ChartDiagram,
+    PeriodRow,
+    audited,
+    available_vargas,
+    diagrams,
+    period_gaps,
+    period_rows,
+)
+from astai.evidence import ChartSnapshot, PlacementEvidence, whole_sign_house_fact
 from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, validate_sections
 from astai.private_store import JobSpec, PrivateStore, ReportBody
 from astai.engine.constants import SIGNS
+from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
 TEMPLATE = "life-overview.en.v1"
@@ -41,6 +50,10 @@ class LifeFinding(Frozen):
     limit: str
     predicate: str
     locator: str
+    school: str
+    tier: str
+    technique: str
+    direction: str
     reviewer: str
     review_record: str
     rule_digest: str
@@ -79,6 +92,7 @@ class LifeRevision(Frozen):
     subperiods: tuple[PeriodRow, ...]
     diagrams: tuple[ChartDiagram, ...]
     omissions: tuple[str, ...]
+    period_omissions: tuple[str, ...] = ()
 
 
 def pack_hash():
@@ -97,7 +111,7 @@ def chart_chapters(snapshot):
     evidence, findings, sections = {}, [], []
     available_houses = 0
     lens = {"learning": "D24", "work": "D10", "relationships": "D9", "home": "D4", "resources": "D2"}
-    vargas = {v.varga: (i, v) for i, v in enumerate(chart.shodashavarga)}
+    vargas = available_vargas(chart, snapshot.omissions)
     present = audited(chart, "SIDEREAL_STANDARD") and audited(chart, "ASTRONOMY_COMPUTED")
     for rule in life_rules.RULES:
         key = f"D1.H{rule.house}"
@@ -127,11 +141,24 @@ def chart_chapters(snapshot):
             for code in dict.fromkeys(("D1", lens.get(rule.domain, "D1"))):
                 ref = f"{code}.{fact.value.lord}.placement"
                 entry = vargas.get(code)
-                if (
-                    not entry
-                    or not audited(chart, "SHODASHAVARGA")
-                    or any(k in snapshot.omissions for k in (ref, code, f"{code}.placements"))
+                if not audited(chart, "SHODASHAVARGA") or any(
+                    k in snapshot.omissions for k in (ref, code, f"{code}.placements")
                 ):
+                    details_missing.append(code)
+                    continue
+                known = snapshot.facts.get(ref)
+                if (
+                    known
+                    and known.status == "C"
+                    and known.units == "placement"
+                    and known.framework == f"{code}.whole_sign"
+                    and known.audit_code == "SHODASHAVARGA"
+                    and isinstance(known.value, PlacementEvidence)
+                ):
+                    evidence[ref] = evidence_line(ref, known)
+                    fact_ids.append(ref)
+                    continue
+                if not entry:
                     details_missing.append(code)
                     continue
                 vi, varga = entry
@@ -154,7 +181,7 @@ def chart_chapters(snapshot):
             if not approval or approval.rule_digest != rule.fingerprint:
                 omission = f"The {rule.title.lower()} interpretation is awaiting domain review."
             elif rule.body not in house.planets:
-                omission = f"The reviewed reading requires {rule.body} in Whole Sign house {rule.house}; this chart does not meet that condition."
+                omission = f"The reviewed reading applies when {rule.body} occupies Whole Sign house {rule.house}. The cited house record does not list {rule.body}."
             else:
                 omission = None
                 finding_ids = (rule.key,)
@@ -165,7 +192,11 @@ def chart_chapters(snapshot):
                         meaning=rule.reading,
                         limit=rule.limit,
                         predicate=f"{rule.body} in D1 H{rule.house}",
-                        locator=f"AstAI original life rules · {rule.key} r1",
+                        locator=rule.locator,
+                        school=rule.school,
+                        tier=rule.tier,
+                        technique=rule.technique,
+                        direction=rule.direction,
                         reviewer=approval.reviewer,
                         review_record=approval.record,
                         rule_digest=rule.fingerprint,
@@ -189,8 +220,8 @@ def chart_chapters(snapshot):
     evidence.update({k: evidence_line(k, snapshot.facts[k]) for k in active})
     summary = (
         f"The chart supplies {available_houses} of eight Whole Sign house records for this overview. "
-        "Read the chapters in pairs if you like: identity alongside close relationships, learning alongside work, "
-        "and everyday routines alongside the resources that sustain them. The period calendar gives dated places "
+        "You can pair identity with close relationships, learning with work, "
+        "and everyday routines with the resources that sustain them. The period calendar gives dated places "
         "to revisit those questions across a lifetime."
     )
     if "D1.H1" in evidence and "D1.H10" in evidence:
@@ -212,11 +243,51 @@ def chart_chapters(snapshot):
     return (overview, *sections), tuple(evidence.values()), tuple(findings)
 
 
+def validate_life_draft(snapshot, draft, evidence, findings):
+    """Bind supplied prose, citations and meanings to the selected chart and review record."""
+    authorized, source_facts, allowed_findings = chart_chapters(snapshot)
+    validate_sections(draft.sections, tuple((chapter,) for chapter in authorized))
+    if evidence != source_facts or findings != allowed_findings:
+        raise ValueError("Life evidence or interpretation differs from the selected calculation")
+
+    fact_ids = {fact.key for fact in evidence}
+    finding_ids = {finding.key for finding in findings}
+    if fact_ids.intersection(snapshot.omissions):
+        raise ValueError("An omitted life fact was cited")
+    if {key for chapter in draft.sections for key in chapter.fact_ids} != fact_ids:
+        raise ValueError("Life chapter evidence does not resolve")
+    if {key for chapter in draft.sections for key in chapter.finding_ids} != finding_ids:
+        raise ValueError("Life chapter interpretation does not resolve")
+
+    rules = {rule.key: rule for rule in life_rules.RULES}
+    for finding in findings:
+        rule = rules[finding.key]
+        approval = life_rules.APPROVALS.get(rule.key)
+        chapter = next(ch for ch in draft.sections if ch.id == rule.domain)
+        occupied = any(
+            h.house == rule.house and rule.body in h.planets for h in snapshot.chart.whole_sign_houses
+        )
+        if (
+            not occupied
+            or not approval
+            or approval.rule_digest != rule.fingerprint
+            or finding.rule_digest != approval.rule_digest
+            or finding.meaning != rule.reading
+            or finding.limit != rule.limit
+            or finding.key not in chapter.finding_ids
+            or finding.fact_id != f"D1.H{rule.house}"
+            or finding.fact_id not in chapter.fact_ids
+        ):
+            raise ValueError("Life interpretation requires its reviewed meaning and matching house")
+    if any(not ch.finding_ids and not ch.omission for ch in draft.sections[1:]):
+        raise ValueError("Missing life interpretation needs a chapter omission")
+
+
 def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
     chart = snapshot.chart
     sections, evidence, findings = chart_chapters(snapshot)
     draft = LifeDraft(sections=sections)
-    validate_sections(draft.sections, tuple((s,) for s in sections))
+    validate_life_draft(snapshot, draft, evidence, findings)
     timing = audited(chart, "VIMSHOTTARI") and "vimshottari" not in snapshot.omissions
     majors = period_rows(chart, "MD") if timing else ()
     subs = tuple(child for md in majors for child in period_rows(chart, "AD", md))
@@ -243,7 +314,13 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
     for years, prompt in prompts.items():
         year = birth.year + years
         day = min(birth.day, calendar.monthrange(year, birth.month)[1])
-        instants.append((f"Calendar age {years}", birth.replace(year=year, day=day), prompt))
+        instants.append(
+            (
+                f"Calendar age {years}",
+                birth.replace(year=year, day=day).astimezone(timezone.utc).astimezone(birth.tzinfo),
+                prompt,
+            )
+        )
     horizon = chart.vimshottari.coverage_end
     checkpoints = []
     for label, instant, prompt in sorted(instants, key=lambda row: row[1]):
@@ -253,25 +330,27 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
             else None
         )
         checkpoints.append(LifeCheckpoint(title=label, instant=instant, period=md, reflection=prompt))
-    available = tuple(
-        d
-        for d in diagrams(chart)
-        if not any(k in snapshot.omissions for k in (d.code, f"{d.code}.placements"))
-    )
-    omissions = [s.omission for s in sections if s.omission]
+    available = diagrams(chart, snapshot.omissions)
+    period_omissions = []
     if not majors:
-        omissions.append("No audited major-period timeline is available.")
+        period_omissions.append("No audited major-period timeline is available.")
     if not any(k.startswith("vimshottari.") for k in sections[0].fact_ids):
-        omissions.append("A complete running MD/AD/PD chain is unavailable at the analysis instant.")
-    missing = [
-        md.lord + " " + md.start.date().isoformat()
-        for md in majors
-        if not any(c.parents == (md.lord,) and md.start <= c.start < md.end for c in subs)
-    ]
-    if missing:
-        omissions.append("Subperiod detail unavailable for " + ", ".join(missing) + ".")
+        period_omissions.append("A complete running MD/AD/PD chain is unavailable at the analysis instant.")
+    if horizon and majors:
+        for start, end in period_gaps(majors, birth, horizon):
+            period_omissions.append(
+                f"Major-period coverage gap from {start.isoformat()} to {end.isoformat()} (exclusive)."
+            )
+        for major in majors:
+            children = [p for p in subs if p.parents == (major.lord,) and major.start <= p.start < major.end]
+            for start, end in period_gaps(children, major.start, min(major.end, horizon)):
+                period_omissions.append(
+                    f"{major.lord} subperiod coverage gap from {start.isoformat()} to {end.isoformat()} (exclusive)."
+                )
+    omissions = [s.omission for s in sections if s.omission] + period_omissions
     if len(available) < 16:
-        omissions.append(f"The calculation supplies {len(available)} of 16 audited divisional charts.")
+        omitted = [code for code in SPEC_BY_CODE if code not in {d.code for d in available}]
+        omissions.append(f"Complete divisional placements are unavailable for {', '.join(omitted)}.")
     precision = chart.input.birth_time_uncertainty_seconds
     return LifeRevision(
         revision_id=uuid4().hex,
@@ -297,6 +376,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         subperiods=subs,
         diagrams=available,
         omissions=tuple(omissions),
+        period_omissions=tuple(period_omissions),
     )
 
 
@@ -328,11 +408,11 @@ def saved_life(
     spec = JobSpec(kind=KIND, model_version="offline", rule_version=pack_hash(), template_version=TEMPLATE)
     if session_revision:
         expected = generate_life(snapshot)
-        if (
-            session_revision.model_copy(
-                update={"revision_id": expected.revision_id, "created_at": expected.created_at}
-            )
-            != expected
+        # The store preserves UTC offsets, while ZoneInfo fold datetimes have different
+        # equality semantics after deserialization. Compare the original wire values.
+        generated = {"revision_id", "created_at"}
+        if session_revision.model_dump(mode="json", exclude=generated) != expected.model_dump(
+            mode="json", exclude=generated
         ):
             raise ValueError("Life revision differs from the selected chart and approved rule pack")
         generation_id = UUID(session_revision.revision_id)

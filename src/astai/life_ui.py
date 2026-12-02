@@ -37,9 +37,7 @@ def show_diagram(diagram):
 def period_drilldown(chart, chart_key, instant):
     lord_names = {"MD": "major period", "AD": "subperiod", "PD": "sub-subperiod"}
     horizon = chart.vimshottari.coverage_end
-    if instant and (
-        not horizon or instant >= horizon or not any(p.contains(instant) for p in period_rows(chart, "MD"))
-    ):
+    if instant and (not horizon or instant >= horizon):
         st.info(
             "The analysis instant is outside published coverage. Select a calculated interval to explore."
         )
@@ -50,7 +48,13 @@ def period_drilldown(chart, chart_key, instant):
         if not options:
             st.info(f"No audited {name} rows are available for this selection.")
             return
-        index = next((i for i, p in enumerate(options) if instant is not None and p.contains(instant)), 0)
+        active = next((i for i, p in enumerate(options) if instant is not None and p.contains(instant)), None)
+        gap = instant is not None and (parent is None or parent.contains(instant)) and active is None
+        if gap:
+            st.info(
+                f"No audited {name} covers the pinned instant in this selection. Choose a different interval to browse."
+            )
+        index = active if active is not None else (None if gap else 0)
         parent_id = parent.source if parent else "root"
         choice = st.selectbox(
             f"Select {name} ({level})",
@@ -59,6 +63,8 @@ def period_drilldown(chart, chart_key, instant):
             format_func=lambda i, rows=options: period_label(rows[i]),
             key=widget_key(f"drill/{chart_key}/{parent_id}/{level}"),
         )
+        if choice is None:
+            return
         parent = options[choice]
     st.write(period_label(parent))
     st.caption(
@@ -93,12 +99,16 @@ def render_life(report, saved_at=None):
             st.write(ch.reflection)
     st.subheader("Life-course calendar")
     st.caption(timing_note(report))
+    for reason in report.period_omissions:
+        st.caption(reason)
     st.table(
         [
             {
                 "Checkpoint": c.title,
                 "Instant": c.instant.isoformat(),
-                "Major period": period_label(c.period) if c.period else "Outside available coverage",
+                "Major period": period_label(c.period)
+                if c.period
+                else "No published major period covers this instant",
                 "Reflection": c.reflection,
             }
             for c in report.checkpoints
