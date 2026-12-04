@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 from io import BytesIO
@@ -50,6 +51,20 @@ def _page_rows(page) -> list[list[Cell]]:
     return [sorted(row, key=lambda c: c.x) for row in rows]
 
 
+def _values_below(headings, below):
+    """Map a value to its column, including padding and entirely blank cells."""
+    if not below or headings[0].y - below[0].y > 40:
+        return {}
+    starts = [c.x - 3 for c in headings]
+    result = {}
+    for value in below:
+        column = bisect_right(starts, value.x) - 1
+        if column < 0 or column in result:
+            return {}
+        result[column] = value
+    return result
+
+
 def _pairs(rows: list[list[Cell]], traditional: bool):
     def key(cell):
         return field_key(cell.text, traditional=traditional)
@@ -78,26 +93,19 @@ def _pairs(rows: list[list[Cell]], traditional: bool):
                     yield key(labels[0]), labels[0].text, values[0].text
             continue
         below = rows[index + 1] if index + 1 < len(rows) else []
-        aligned_data = bool(below) and not any(is_heading(c) for c in below) and all(
-            any(abs(c.x - h.x) <= 6 for h in row) for c in below
-        )
-        if all(is_heading(c) for c in row) or (sum(is_heading(c) for c in row) >= 2 and aligned_data):
-            # Horizontal headings bind by x, including when a value is absent
-            # or the PDF painted the columns in a different order.
-            if not below or row[0].y - below[0].y > 40 or any(is_heading(c) for c in below):
-                continue
-            consumed = index + 1
-            for i, heading in enumerate(row):
-                if not key(heading):
-                    continue
-                right = row[i + 1].x - 3 if i + 1 < len(row) else math.inf
-                if len(row) == 1:
-                    right = heading.x + 6
-                matches = [v for v in below if heading.x - 3 <= v.x < right]
-                if len(matches) == 1:
-                    yield key(heading), heading.text, matches[0].text
+        columns = {} if any(is_heading(c) for c in below) else _values_below(row, below)
+        heading_count = sum(is_heading(c) for c in row)
+        if heading_count == len(row) or (heading_count >= 2 and columns):
+            if columns:
+                consumed = index + 1
+                for i, value in columns.items():
+                    field = key(row[i])
+                    if field:
+                        yield field, row[i].text, value.text
             continue
-        if aligned_data and len(row) > 1 and any(key(c) in ("name", "place") for c in row):
+        if heading_count >= 2 and is_heading(row[-1]):
+            continue
+        if columns and len(row) > 1 and any(key(c) in ("name", "place") for c in row):
             # One known label among unfamiliar columns can be either a heading
             # or a row label. Neither neighbor is a reliable value.
             continue

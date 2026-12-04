@@ -16,7 +16,7 @@ BIRTH_ROWS = (
 )
 
 
-def natal_pdf(rows=BIRTH_ROWS, *, columns=False, annual=False, traditional_time=None, kp=False):
+def natal_pdf(rows=BIRTH_ROWS, *, columns=False, column_padding=0, annual=False, traditional_time=None, kp=False):
     output = BytesIO()
     pdf = Canvas(output, pagesize=(640, 790), invariant=1)
     if annual:
@@ -34,7 +34,7 @@ def natal_pdf(rows=BIRTH_ROWS, *, columns=False, annual=False, traditional_time=
             x = 40 + (index % 3) * 195
             y = 680 - (index // 3) * 60
             pdf.drawString(x, y, label)
-            pdf.drawString(x, y - 18, value)
+            pdf.drawString(x + column_padding, y - 18, value)
     else:
         for i, (label, value) in enumerate(rows):
             pdf.drawString(40, 680 - i * 22, label)

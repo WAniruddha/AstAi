@@ -46,10 +46,11 @@ def test_reordered_columns_and_compact_traditional_time_keep_their_own_sources()
     assert {s.value for s in field.sources} == {"00:00:01", "01:00:01"}
 
 
-def test_extra_column_headers_never_become_suggested_values():
+@pytest.mark.parametrize("padding", [0, 10, 26])
+def test_extra_column_headers_never_become_suggested_values(padding):
     rows = [("Name", "Fictional A"), ("Sex", "F"), ("Date of Birth", "23/11/1996"),
             ("Place of Birth", "Raipur"), ("Unrelated heading", "Sample"), ("Time of Birth", "17:10:14")]
-    fields = preview_pdf(natal_pdf(rows, columns=True)).fields
+    fields = preview_pdf(natal_pdf(rows, columns=True, column_padding=padding)).fields
     assert [fields[k].suggested for k in ("name", "date_of_birth", "place", "time_of_birth")] == [
         "Fictional A", "1996-11-23", "Raipur", "17:10:14",
     ]
