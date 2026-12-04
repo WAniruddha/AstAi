@@ -15,7 +15,7 @@ from synthetic.pdf_inputs import BIRTH_ROWS, natal_pdf
 
 def test_review_natal_fields_with_provenance_before_calculation():
     response = TestClient(app).post(
-        "/v1/intake/pdf/preview", content=natal_pdf(annual=True),
+        "/v1/intake/pdf/preview", content=natal_pdf(annual=True, kp=True),
         headers={"Content-Type": "application/pdf"},
     )
     assert response.status_code == 200
@@ -29,6 +29,7 @@ def test_review_natal_fields_with_provenance_before_calculation():
     assert fields["place"]["suggested"] == "Pune"
     assert fields["latitude"]["suggested"] == "18.52"
     assert fields["longitude"]["suggested"] == "73.86"
+    assert all(s["page"] == 2 for f in fields.values() for s in f["sources"])
     assert "chart" not in response.json()
 
 
@@ -45,6 +46,29 @@ def test_reordered_columns_and_compact_traditional_time_keep_their_own_sources()
     assert {s.value for s in field.sources} == {"00:00:01", "01:00:01"}
 
 
+def test_extra_column_headers_never_become_suggested_values():
+    rows = [("Name", "Fictional A"), ("Sex", "F"), ("Date of Birth", "23/11/1996"),
+            ("Place of Birth", "Raipur"), ("Unrelated heading", "Sample"), ("Time of Birth", "17:10:14")]
+    fields = preview_pdf(natal_pdf(rows, columns=True)).fields
+    assert [fields[k].suggested for k in ("name", "date_of_birth", "place", "time_of_birth")] == [
+        "Fictional A", "1996-11-23", "Raipur", "17:10:14",
+    ]
+    # A separate labeled row after the last coordinate is common on the natal panel.
+    rows = [("Longitude", "73 : 8 : E"), ("Local Time Correction", "00.15.30")]
+    assert float(preview_pdf(natal_pdf(rows)).value("longitude")) == pytest.approx(73 + 8 / 60)
+
+
+def test_adjacent_person_or_uncorroborated_panel_cannot_supply_missing_fields():
+    rows = [("Name", "First reader"), ("Date of Birth", "2000-12-17"), ("Place of Birth", "Pune")]
+    with pytest.raises(IntakeError, match="one natal chart"):
+        preview_pdf(natal_pdf(rows, traditional_time="11:06:30"))
+    # The secondary table supplies a name and time, but has no overlapping identity facts.
+    preview = preview_pdf(natal_pdf(rows[1:], traditional_time="11:06:30"))
+    assert preview.value("name") is None and preview.value("time_of_birth") is None
+    assert preview.value("date_of_birth") == "2000-12-17"
+    assert preview.fields["time_of_birth"].sources[0].value == "11:06:30"
+
+
 def test_uncertain_fields_stay_blank_and_signed_coordinates_remain_distinct():
     rows = [
         ("Name", "Reader A"), ("Date of Birth", "03/04/2000"), ("Time of Birth", "7 PM"),
@@ -59,6 +83,8 @@ def test_uncertain_fields_stay_blank_and_signed_coordinates_remain_distinct():
     corrected = preview_pdf(natal_pdf([("Date of Birth (DD/MM/YYYY)", "03/04/2000"), ("Time of Birth", "7:15 PM")]))
     assert corrected.value("date_of_birth") == "2000-04-03" and corrected.value("time_of_birth") == "19:15"
     assert corrected.value("place") is None
+    undecided = preview_pdf(natal_pdf([("Place of Birth", "Raipur / Pune")]))
+    assert undecided.value("place") is None and undecided.fields["place"].sources[0].snippet == "Raipur / Pune"
 
 
 @pytest.mark.parametrize("birth_on_left", [True, False])
@@ -136,6 +162,10 @@ def test_corrected_import_and_manual_entry_generate_the_same_chart_and_reports(t
     assert imported.sidebar.text_input[0].value == "Pilot PDF"
     assert imported.date_input[0].value == date(2000, 2, 29)
     assert imported.time_input[0].value == time(0, 0, 1)
+    exact = next(s for s in imported.checkbox if s.label.startswith("Use exact birth coordinates"))
+    assert not exact.value and next(n for n in imported.number_input if n.label == "Latitude").disabled
+    exact.check().run()
+    assert next(n for n in imported.number_input if n.label == "Longitude").value == 73.86
     imported.time_input[0].set_value(time(0, 1, 1)).run()
     click(imported, "Confirm and calculate Kundali")
     assert "pdf_preview" not in imported.session_state
@@ -181,15 +211,18 @@ def test_partial_import_requires_field_corrections_and_unlisted_place_reopens(tm
     assert not any(b.label == "Confirm and calculate Kundali" for b in ui.button)
     assert next(n for n in ui.number_input if n.label == "Longitude").value is None
     next(n for n in ui.number_input if n.label == "Longitude").set_value(73.75).run()
+    next(s for s in ui.text_input if s.label == "Unlisted Indian city or town").input("Example Hamlet East").run()
+    assert next(n for n in ui.number_input if n.label == "Latitude").value == 18.5
+    assert next(n for n in ui.number_input if n.label == "Longitude").value == 73.75
     assert any("historical offset" in w.value for w in ui.warning)
     click(ui, "Confirm and calculate Kundali")
     birth = ui.session_state["astai_chart"].input
     assert (birth.place_name, birth.latitude, birth.longitude, birth.timezone) == (
-        "Example Hamlet, Maharashtra, India", 18.5, 73.75, "Asia/Kolkata",
+        "Example Hamlet East, Maharashtra, India", 18.5, 73.75, "Asia/Kolkata",
     )
     click(ui, "Save on this device")
     click(ui, "Open saved chart")
-    assert next(s for s in ui.text_input if s.label == "Unlisted Indian city or town").value == "Example Hamlet"
+    assert next(s for s in ui.text_input if s.label == "Unlisted Indian city or town").value == "Example Hamlet East"
     assert ui.session_state["astai_chart"].input.model_dump() == birth.model_dump()
     assert not ui.warning
 
@@ -203,6 +236,7 @@ def test_discard_rejection_session_isolation_and_idle_cleanup(tmp_path, monkeypa
     first, second = start_app(), start_app()
     calculate(first, "Existing chart")
     original = first.session_state["astai_chart"]
+    first.sidebar.text_input[0].input("Unconfirmed edit").run()
     first.file_uploader[0].upload("bad.pdf", b"%PDF-missing", "application/pdf").run()
     assert first.file_uploader[0].value is None and first.session_state["astai_chart"] == original
     click(first, "Continue with manual entry")
@@ -211,9 +245,43 @@ def test_discard_rejection_session_isolation_and_idle_cleanup(tmp_path, monkeypa
     second.file_uploader[0].upload("b.pdf", natal_pdf([("Name", "Different reader")]), "application/pdf").run()
     assert second.sidebar.text_input[0].value == "Different reader"
     click(first, "Discard import and use manual entry")
-    assert first.sidebar.text_input[0].value == "Existing chart"
+    assert first.sidebar.text_input[0].value == "Unconfirmed edit"
     assert "pdf_preview" not in first.session_state and first.session_state["astai_chart"] == original
     second.session_state["private_last_activity"] = clock.monotonic() - 1801
     second.run()
     assert "pdf_preview" not in second.session_state and second.file_uploader[0].value is None
     assert second.sidebar.text_input[0].value == "" and not (tmp_path / "private").exists()
+
+
+@pytest.mark.parametrize("source_place", ["", "Origin Hamlet, Maharashtra, India"])
+def test_source_pair_requires_a_choice_for_a_missing_or_changed_location(source_place, tmp_path, monkeypatch):
+    from test_private_library_ui import click, start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    rows = [(k, v) for k, v in BIRTH_ROWS if k != "Place of Birth"]
+    if source_place:
+        rows.append(("Place of Birth", source_place))
+    ui = start_app()
+    ui.file_uploader[0].upload("coordinates.pdf", natal_pdf(rows), "application/pdf").run()
+    next(s for s in ui.selectbox if s.label == "State / Union Territory").select("Karnataka").run()
+    next(s for s in ui.selectbox if s.label == "City / town").select("Enter an unlisted Indian city or town").run()
+    next(s for s in ui.text_input if s.label == "Unlisted Indian city or town").input("Verified Town").run()
+    assert all(n.value is None for n in ui.number_input if n.label in ("Latitude", "Longitude"))
+    assert not any(b.label == "Confirm and calculate Kundali" for b in ui.button)
+    click(ui, "Use coordinates from PDF")
+    assert next(n for n in ui.number_input if n.label == "Latitude").value == 18.52
+    assert next(n for n in ui.number_input if n.label == "Longitude").value == 73.86
+
+
+def test_conflicting_time_cells_show_both_normalized_candidates_and_leave_the_form_blank(tmp_path, monkeypatch):
+    from test_private_library_ui import start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    ui = start_app()
+    ui.file_uploader[0].upload("two-times.pdf", natal_pdf(traditional_time="0.01.1"), "application/pdf").run()
+    grid = next(frame.value for frame in ui.dataframe if "Candidate reason" in frame.value.columns)
+    times = grid[grid["Field"] == "Time Of Birth"]
+    assert times["Candidate value"].tolist() == ["00:00:01", "00:01:01"]
+    assert times["Candidate reason"].tolist() == ["Includes seconds"] * 2
+    assert times["Form suggestion"].tolist() == ["", ""]
+    assert ui.time_input[0].value is None

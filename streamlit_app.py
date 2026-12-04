@@ -181,6 +181,8 @@ def _birth_controls() -> None:
 
 with st.sidebar:
     pdf_upload()
+    if not st.session_state.get("pdf_preview"):
+        st.session_state["manual_form_keys"] = []
     _birth_controls()
     if st.session_state.get("astai_chart") is not None:
         st.session_state.setdefault(widget_key("astai_analysis_time"), datetime.now(timezone.utc).isoformat(timespec="seconds"))

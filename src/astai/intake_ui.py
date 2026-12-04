@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from hashlib import sha256
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -16,16 +15,24 @@ from astai.pdf_intake import BirthPreview, IntakeError, MAX_BYTES, preview_pdf
 from astai.private_ui import widget_key
 
 UNLISTED = "Enter an unlisted Indian city or town"
+LATITUDE_RANGE = (6.0, 38.0)
+LONGITUDE_RANGE = (68.0, 98.0)
 
 
 def intake_key(name: str) -> str:
-    epoch = st.session_state.get("birth_form_epoch")
-    return widget_key(f"{epoch}/{name}" if epoch else name)
+    state = st.session_state
+    epoch = state.get("birth_form_epoch")
+    key = widget_key(f"{epoch}/{name}" if epoch else name)
+    if not state.get("pdf_preview"):
+        state["manual_form_keys"].append(key)
+    return key
 
 
 def finish_review(birth, coordinate_source) -> None:
     state = st.session_state
     state.pop("pdf_preview", None)
+    state.pop("pre_import_form", None)
+    state.pop("pdf_place_state", None)
     state["opened_birth"] = birth
     state["opened_coordinate_source"] = coordinate_source
     state["birth_form_epoch"] = uuid4().hex
@@ -37,8 +44,11 @@ def pdf_upload() -> None:
         if state.get("pdf_preview"):
             st.write("Review the source fields in the main pane. Correct the birth form below before confirming.")
             if st.button("Discard import and use manual entry"):
-                chart = state.get("astai_chart")
-                finish_review(chart.input if chart else None, state.get("astai_coordinate_source"))
+                epoch, inputs = state.pop("pre_import_form")
+                state.pop("pdf_preview")
+                state.pop("pdf_place_state", None)
+                state["birth_form_epoch"] = epoch
+                state.update(inputs)
                 st.rerun()
             return
         if state.get("pdf_error"):
@@ -55,7 +65,12 @@ def pdf_upload() -> None:
         try:
             if upload.size > MAX_BYTES:
                 raise IntakeError("Choose a PDF of 5 MiB or less.")
-            state["pdf_preview"] = preview_pdf(upload.getvalue())
+            preview = preview_pdf(upload.getvalue())
+            # Only the currently visible birth widgets are restored on discard,
+            # including edits made since the last confirmed chart.
+            inputs = {k: state[k] for k in state.get("manual_form_keys", ()) if k in state}
+            state["pre_import_form"] = (state.get("birth_form_epoch"), inputs)
+            state["pdf_preview"] = preview
             state["birth_form_epoch"] = uuid4().hex
             state.pop("pdf_error", None)
         except IntakeError as exc:
@@ -82,7 +97,8 @@ def show_sources(preview: BirthPreview) -> None:
             rows.append({
                 "Field": key.replace("_", " ").title(), "Page": cell.page if cell else None,
                 "Source label": cell.label if cell else "", "Source cell": cell.snippet if cell else "",
-                "Suggested": field.suggested or "", "Review": field.reason,
+                "Candidate value": cell.value if cell else "", "Candidate reason": cell.reason if cell else "",
+                "Form suggestion": field.suggested or "", "Review": field.reason,
             })
     st.dataframe(rows, hide_index=True, use_container_width=True)
     st.caption("PDF time zone, ayanamsa, house and node settings are for comparison. "
@@ -137,7 +153,7 @@ def birthplace_controls(preview, birth) -> Birthplace | None:
     saved_exact = bool(birth and st.session_state.get("opened_coordinate_source") == "manual_override")
     parts = [part.strip() for part in raw.split(",")]
     states = india_states()
-    stated = parts[1] if len(parts) > 1 and parts[1] in states else None
+    stated = next((s for s in states if len(parts) > 1 and s.casefold() == parts[1].casefold()), None)
     initial_state = known.state if known else stated
     if not initial_state and not preview:
         initial_state = "Maharashtra"
@@ -168,32 +184,46 @@ def birthplace_controls(preview, birth) -> Birthplace | None:
             return None
     label = f"{city}, {state}, India"
     saved_here = saved_exact and birth.place_name == label
-    source_here = bool(preview and (place == known if place else city.casefold() == parts[0].casefold()))
-    lat = _coordinate(preview, "latitude", 6.0, 38.0) if source_here else None
-    lon = _coordinate(preview, "longitude", 68.0, 98.0) if source_here else None
-    source_pair = lat is not None and lon is not None
+    source_state = stated
+    if preview and not known and not stated and raw:
+        source_state = st.session_state.setdefault("pdf_place_state", state)
+    source_here = bool(preview and (place == known if place else not known and raw and source_state == state))
+    pdf_lat = _coordinate(preview, "latitude", *LATITUDE_RANGE)
+    pdf_lon = _coordinate(preview, "longitude", *LONGITUDE_RANGE)
+    has_source_coordinates = bool(preview and any(preview.fields[k].sources for k in ("latitude", "longitude")))
     exact = True if place is None else st.checkbox(
-        "Use exact birth coordinates (optional)", value=saved_here or source_pair,
+        "Use exact birth coordinates (optional)", value=saved_here,
         key=intake_key(f"exact_coordinates_{state}_{choice}"),
         help="Use the city reference point or confirm an exact latitude and longitude.",
     )
     if preview:
-        if source_here and any(preview.fields[k].sources for k in ("latitude", "longitude")) and not source_pair:
+        if has_source_coordinates and (pdf_lat is None or pdf_lon is None):
             st.warning("The PDF has an incomplete, conflicting or out-of-range coordinate pair. Review the selected position.")
+        if place is None and raw and (not source_here or city.casefold() != parts[0].casefold()):
+            st.caption("The place differs from the PDF. Check both coordinates for the corrected birthplace.")
         st.caption("Exact coordinates are selected. Check both fields against the PDF." if exact else
-                   "The selected city reference coordinates will be used. Enable exact coordinates to supply a different pair.")
+                   "The city coordinates are selected. Enable exact coordinates to use or correct the PDF position.")
     if saved_here and exact:
         lat, lon = birth.latitude, birth.longitude
-    elif place and (not exact or not source_here or not any(preview.fields[k].sources for k in ("latitude", "longitude"))):
+    elif exact and source_here and has_source_coordinates:
+        lat, lon = pdf_lat, pdf_lon
+    elif place:
         lat, lon = place.latitude, place.longitude
-    lat_col, lon_col = st.columns(2)
+    else:
+        lat, lon = None, None
     suffix = f"{state}_{choice}_{exact}"
-    if place is None:
-        suffix += "_" + sha256(city.encode()).hexdigest()[:12]
-    latitude = lat_col.number_input("Latitude", 6.0, 38.0, value=lat, step=0.000001, format="%.6f",
-                                    disabled=not exact, key=intake_key("latitude_" + suffix))
-    longitude = lon_col.number_input("Longitude", 68.0, 98.0, value=lon, step=0.000001, format="%.6f",
-                                     disabled=not exact, key=intake_key("longitude_" + suffix))
+    lat_key, lon_key = intake_key("latitude_" + suffix), intake_key("longitude_" + suffix)
+    if exact and not source_here and (pdf_lat is not None or pdf_lon is not None):
+        if st.button("Use coordinates from PDF", key=intake_key("apply_pdf_" + suffix)):
+            if pdf_lat is not None:
+                st.session_state[lat_key] = pdf_lat
+            if pdf_lon is not None:
+                st.session_state[lon_key] = pdf_lon
+    lat_col, lon_col = st.columns(2)
+    latitude = lat_col.number_input("Latitude", *LATITUDE_RANGE, value=lat, step=0.000001, format="%.6f",
+                                    disabled=not exact, key=lat_key)
+    longitude = lon_col.number_input("Longitude", *LONGITUDE_RANGE, value=lon, step=0.000001, format="%.6f",
+                                     disabled=not exact, key=lon_key)
     elevation = st.number_input("Elevation (m, optional)", -50.0, 8600.0,
                                 value=birth.elevation_m if saved_here and exact else 0.0, step=1.0,
                                 format="%.1f", disabled=not exact, key=intake_key("elevation_" + suffix))

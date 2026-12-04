@@ -16,7 +16,7 @@ BIRTH_ROWS = (
 )
 
 
-def natal_pdf(rows=BIRTH_ROWS, *, columns=False, annual=False, traditional_time=None):
+def natal_pdf(rows=BIRTH_ROWS, *, columns=False, annual=False, traditional_time=None, kp=False):
     output = BytesIO()
     pdf = Canvas(output, pagesize=(640, 790), invariant=1)
     if annual:
@@ -49,6 +49,14 @@ def natal_pdf(rows=BIRTH_ROWS, *, columns=False, annual=False, traditional_time=
             (220, 660, "Ayan Type"), (305, 660, "Raman"),
         ):
             pdf.drawString(x, y, text)
+        pdf.showPage()
+    if kp:
+        pdf.drawString(40, 755, "AstroSage")
+        pdf.drawString(40, 725, "|| KP System / Nakshatra Nadi ||")
+        pdf.drawString(40, 700, "Basic Details")
+        for y, label, value in ((669, "Name", "Other panel"), (645, "Date of Birth", "15/08/1993")):
+            pdf.drawString(40, y, label)
+            pdf.drawString(222, y, value)
         pdf.showPage()
     pdf.save()
     return output.getvalue()

@@ -22,6 +22,7 @@ class SourceValue(BaseModel):
     snippet: str
     value: str | None
     reason: str
+    linked_to_natal_panel: bool = True
 
 
 class ReviewField(BaseModel):

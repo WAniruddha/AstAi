@@ -13,6 +13,11 @@ from pypdf import PdfReader
 from astai.pdf_fields import FIELDS, field_key, normalize
 from astai.pdf_intake import BirthPreview, IntakeError, MAX_BYTES, MAX_PAGES, ReviewField, SourceValue
 
+OTHER_LABELS = {
+    "sex", "gender", "day of birth", "julian day", "ayan", "day", "sid", "tithi", "paksha",
+    "local time correction", "war time correction", "lmt at birth", "gmt at birth",
+}
+
 
 @dataclass(frozen=True)
 class Cell:
@@ -49,10 +54,16 @@ def _pairs(rows: list[list[Cell]], traditional: bool):
     def key(cell):
         return field_key(cell.text, traditional=traditional)
 
+    def is_heading(cell):
+        return bool(key(cell)) or cell.text.casefold() in OTHER_LABELS
+
     # Stop at the next column of row labels even if the current value is blank.
     label_columns = sorted({cell.x for row in rows for cell in row if key(cell)})
     birth_year = None
+    consumed = -1
     for index, row in enumerate(rows):
+        if index == consumed:
+            continue
         birth = [c.x for c in row if c.text.casefold() in ("janam (birth)", "birth", "natal")]
         year = [c.x for c in row if c.text.casefold() in ("varsha (year)", "year", "annual")]
         if year or birth:
@@ -66,21 +77,29 @@ def _pairs(rows: list[list[Cell]], traditional: bool):
                 if len(values) == 1:
                     yield key(labels[0]), labels[0].text, values[0].text
             continue
-        if all(key(cell) for cell in row):
+        below = rows[index + 1] if index + 1 < len(rows) else []
+        aligned_data = bool(below) and not any(is_heading(c) for c in below) and all(
+            any(abs(c.x - h.x) <= 6 for h in row) for c in below
+        )
+        if all(is_heading(c) for c in row) or (sum(is_heading(c) for c in row) >= 2 and aligned_data):
             # Horizontal headings bind by x, including when a value is absent
             # or the PDF painted the columns in a different order.
-            if index + 1 >= len(rows):
+            if not below or row[0].y - below[0].y > 40 or any(is_heading(c) for c in below):
                 continue
-            values = rows[index + 1]
-            if row[0].y - values[0].y > 40 or any(key(c) for c in values):
-                continue
+            consumed = index + 1
             for i, heading in enumerate(row):
+                if not key(heading):
+                    continue
                 right = row[i + 1].x - 3 if i + 1 < len(row) else math.inf
                 if len(row) == 1:
                     right = heading.x + 6
-                matches = [v for v in values if heading.x - 3 <= v.x < right]
+                matches = [v for v in below if heading.x - 3 <= v.x < right]
                 if len(matches) == 1:
                     yield key(heading), heading.text, matches[0].text
+            continue
+        if aligned_data and len(row) > 1 and any(key(c) in ("name", "place") for c in row):
+            # One known label among unfamiliar columns can be either a heading
+            # or a row label. Neither neighbor is a reliable value.
             continue
         for i, heading in enumerate(row[:-1]):
             field = key(heading)
@@ -88,7 +107,7 @@ def _pairs(rows: list[list[Cell]], traditional: bool):
                 continue
             value = row[i + 1]
             right = next((x - 3 for x in label_columns if x > heading.x + 6), math.inf)
-            if heading.x + 3 < value.x < right and not key(value):
+            if heading.x + 3 < value.x < right and not is_heading(value):
                 yield field, heading.text, value.text
 
 
@@ -109,6 +128,30 @@ def _panel(rows, traditional: bool):
             if in_panel:
                 section.append(in_panel)
         yield from _pairs(section, traditional)
+
+
+def _add_traditional(natal, adjacent):
+    def values(panel, key):
+        return {c.value.casefold() for c in panel.get(key, ()) if c.value is not None}
+
+    primary_name, adjacent_name = values(natal, "name"), values(adjacent, "name")
+    if primary_name and adjacent_name and primary_name != adjacent_name:
+        raise IntakeError("Choose a PDF containing one natal chart. The names on the natal panels differ.")
+    matches = 0
+    conflict = False
+    for field in ("date_of_birth", "time_of_birth", "place"):
+        left, right = values(natal, field), values(adjacent, field)
+        if left and right:
+            if left == right and len(left) == 1:
+                matches += 1
+            else:
+                conflict = True
+    same_name = bool(primary_name and primary_name == adjacent_name and len(primary_name) == 1)
+    linked = not conflict and (same_name or matches >= 2)
+    for field, items in adjacent.items():
+        if field not in natal and not linked:
+            items = [item.model_copy(update={"linked_to_natal_panel": False}) for item in items]
+        natal[field].extend(items)
 
 
 def _decode(data: bytes) -> BirthPreview:
@@ -140,24 +183,31 @@ def _decode(data: bytes) -> BirthPreview:
                 raise IntakeError("Choose a PDF containing one natal chart. Multiple Basic Details panels were found.")
             natal_page = number
             traditional = False
+        panel: dict[str, list[SourceValue]] = defaultdict(list)
         for field, label, raw in _panel(rows, traditional):
             # Compact dotted coordinates on the Traditional chart use a different
             # convention. The Basic Details panel owns coordinates and timezone.
             if traditional and field not in ("name", "date_of_birth", "time_of_birth", "place", "ayanamsa"):
                 continue
-            if len(raw) > 100 or len(sources[field]) >= 12:
+            if len(raw) > 100 or len(panel[field]) >= 12:
                 raise IntakeError("The natal panel has too many or overlong values. Use manual entry.")
             value, reason = normalize(field, raw, label)
-            sources[field].append(SourceValue(page=number, label=label, snippet=raw, value=value, reason=reason))
-        if basic and not sources:
+            panel[field].append(SourceValue(page=number, label=label, snippet=raw, value=value, reason=reason))
+        if basic and not panel:
             raise IntakeError("The natal table has no readable labeled values. Use manual entry.")
+        if basic:
+            sources.update(panel)
+        else:
+            _add_traditional(sources, panel)
     if natal_page is None or not sources:
         raise IntakeError("No supported text-based Basic Details panel was found. Enter the birth details manually.")
     fields = {}
     for field in FIELDS:
         items = sources[field]
         values = {item.value for item in items}
-        if len(values) == 1 and None not in values:
+        if any(not item.linked_to_natal_panel for item in items):
+            suggested, reason = None, "Adjacent table identity is unconfirmed; verify the cell before entering it"
+        elif len(values) == 1 and None not in values:
             suggested = items[0].value
             reason = items[0].reason
         elif not items:
