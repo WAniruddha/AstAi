@@ -1,5 +1,7 @@
 # AstAi
 
+The offline private pilot has completed end-to-end engineering verification. The handoff includes the evidence, human review sheets workflow and restore instructions. [F7 private pilot verification](docs/PRIVATE_PILOT.md)
+
 For the local pilot's save, reopen, export and deletion workflow, see [Private report store](docs/PRIVATE_STORE.md).
 
 The optional PDF intake opens a supported AstroSage natal panel for review before calculation. [Try it with a fictional PDF](docs/PDF_INTAKE.md)
