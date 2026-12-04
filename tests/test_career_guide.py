@@ -275,6 +275,41 @@ def test_competing_submissions_never_bill_twice(tmp_path):
     assert submit() == first and len(calls) == 1
 
 
+def test_erasing_a_chart_during_generation_prevents_late_publication(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    writer = PrivateStore(tmp_path)
+    library = PrivateStore(tmp_path)
+    owner = new_owner_key()
+    run = writer.save(owner, charts()[39])
+    previous = saved_guide(writer, owner, run)
+    in_flight, resume = Event(), Event()
+
+    def delayed_response(request):
+        in_flight.set()
+        assert resume.wait(10)
+        return evaluation.mock_endpoint(0).handle_request(request)
+
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(saved_guide, writer, owner, run, opt_in=True, provider=PROVIDER,
+                              transport=httpx.MockTransport(delayed_response))
+        try:
+            assert in_flight.wait(10)
+            library.delete(owner, run)
+        finally:
+            resume.set()
+        with pytest.raises(LookupError):
+            pending.result(timeout=10)
+
+    reopened = PrivateStore(tmp_path)
+    assert reopened.list_runs(owner) == []
+    assert reopened.pending_jobs(owner) == []
+    assert reopened.list_reports(owner, run) == []
+    with pytest.raises(LookupError):
+        reopened.export_report(owner, previous.revision_id)
+
+
 def test_provider_crash_reclaim_stays_within_original_budget(tmp_path):
     now = [1000.]
     store = PrivateStore(tmp_path, clock=lambda: now[0])
