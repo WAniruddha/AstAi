@@ -202,7 +202,9 @@ def test_saved_deadline_renewal_and_expiry_on_restart(tmp_path, snapshot):
 
 
 def test_offline_restore_replays_erasure_and_expiry_before_reopening_survivor(tmp_path, snapshot, monkeypatch):
+    from contextlib import closing
     from shutil import copy2
+    import sqlite3
     import subprocess
     import sys
     import time
@@ -236,7 +238,11 @@ def test_offline_restore_replays_erasure_and_expiry_before_reopening_survivor(tm
 
     monkeypatch.setenv("ASTAI_STORE_DIR", str(restored_dir))
     subprocess.run([sys.executable, "-m", "astai.private_store"], check=True)
-    # Reopen at the original backup instant: cleanup above must already have erased both.
+    # Inspect the operator's cleaned database before another store open can run cleanup.
+    backup_uri = (restored_dir / source.db.name).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(backup_uri, uri=True)) as db:
+        assert db.execute("SELECT id FROM runs").fetchall() == [(kept_run,)]
+        assert db.execute("SELECT id FROM reports").fetchall() == [(kept_report,)]
     restored = PrivateStore(restored_dir, clock=lambda: clock[0])
     for owner, run, report in ((expired, expired_run, expired_report), (erased, erased_run, erased_report)):
         assert restored.list_runs(owner) == []
