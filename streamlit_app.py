@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 
 import streamlit as st
 
@@ -13,7 +13,8 @@ from astai.life_ui import life_overview, period_drilldown, show_diagram
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
-from astai.india_places import INDIA_PLACES, find_india_place, india_states, places_for_state
+from astai.india_places import INDIA_TIMEZONE
+from astai.intake_ui import birthplace_controls, compare_source_settings, finish_review, intake_key, pdf_upload, show_sources
 from astai.presentation import lagna_house_rows, planetary_position_rows
 from astai.product_inputs import (
     D7_METHOD_OPTIONS,
@@ -35,8 +36,6 @@ st.caption(
 
 runtime = resolve_ephemeris_runtime()
 min_dob, max_dob = birth_date_bounds()
-states = india_states()
-default_state = "Maharashtra"
 
 
 def _birth_controls() -> None:
@@ -44,114 +43,42 @@ def _birth_controls() -> None:
 
     # The initial values belong to this opening of the form. Streamlit keeps subsequent
     # edits in the widgets until another revision is opened or the session is cleared.
-    birth = st.session_state.get("opened_birth")
-    saved_place = next((p for p in INDIA_PLACES if birth and p.label == birth.place_name), None)
+    preview = st.session_state.get("pdf_preview")
+    birth = None if preview else st.session_state.get("opened_birth")
+    name_default = (birth.name or "") if birth else ""
+    dob_default = birth.date_of_birth if birth else None
+    time_default = birth.time_of_birth if birth else None
+    if preview:
+        name_default = preview.value("name") or ""
+        raw_date, raw_time = preview.value("date_of_birth"), preview.value("time_of_birth")
+        dob_default = date.fromisoformat(raw_date) if raw_date else None
+        time_default = time.fromisoformat(raw_time) if raw_time else None
 
     st.header("Birth details")
-    name = st.text_input("Name", value=(birth.name or "") if birth else "", key=widget_key("birth_name"))
+    name = st.text_input("Name", value=name_default, key=intake_key("birth_name"))
     dob = st.date_input(
-        "Date of birth", key=widget_key("birth_date"),
-        value=birth.date_of_birth if birth and min_dob <= birth.date_of_birth <= max_dob else None,
+        "Date of birth", key=intake_key("birth_date"),
+        value=dob_default if dob_default and min_dob <= dob_default <= max_dob else None,
         min_value=min_dob,
         max_value=max_dob,
         format="DD/MM/YYYY",
         help=f"Supported range: {min_dob:%d/%m/%Y} to {max_dob:%d/%m/%Y}.",
     )
     tob = st.time_input(
-        "Time of birth", key=widget_key("birth_time"),
-        value=birth.time_of_birth if birth else None,
+        "Time of birth", key=intake_key("birth_time"),
+        value=time_default,
         step=1,
         help="Enter the recorded birth time as accurately as available, including seconds when known.",
     )
 
-    st.subheader("Birth place")
-    st.selectbox("Country", ["India"], index=0, disabled=True)
-    initial_state = saved_place.state if saved_place else default_state
-    state = st.selectbox("State / Union Territory", states, index=states.index(initial_state),
-                         key=widget_key("birth_state"))
-    state_places = places_for_state(state)
-    place_names = [place.name for place in state_places]
-    place_name = st.selectbox(
-        "City / town",
-        place_names,
-        index=place_names.index(saved_place.name) if saved_place and saved_place.state == state else None,
-        key=widget_key(f"birth_place_{state}"),
-        help="Type while this list is open to filter the built-in India place catalog.",
-    )
     stored_chart = st.session_state.get("astai_chart")
-    if place_name is None:
+    place = birthplace_controls(preview, birth)
+    if place is None:
         st.session_state["astai_draft_signature"] = None
-        if birth and saved_place is None:
-            st.info("The saved birthplace is outside the current catalog. Choose a city to calculate a new chart.")
-            return
-        st.info("Choose a city or town to resolve the birth coordinates.")
         if stored_chart is not None:
             st.warning("Birth place is incomplete. The displayed chart is the last confirmed calculation.")
         return
-    selected_place = find_india_place(state, place_name)
-
-    st.caption(
-        f"Selected: {selected_place.label}\n\n"
-        f"City reference point: {selected_place.latitude:.6f}°, "
-        f"{selected_place.longitude:.6f}° · {selected_place.timezone}"
-    )
-
-    saved_override = (
-        selected_place == saved_place
-        and st.session_state.get("opened_coordinate_source") == "manual_override"
-    )
-    exact_coordinates = st.checkbox(
-        "Use exact birth coordinates (optional)",
-        value=saved_override,
-        key=widget_key(f"exact_coordinates_{state}_{place_name}"),
-        help=(
-            "Leave this off to use the selected city's reference point. "
-            "Turn it on only when you know a more precise birth location."
-        ),
-    )
-
-    restore_coordinates = saved_override and exact_coordinates
-    lat_col, lon_col = st.columns(2)
-    latitude = lat_col.number_input(
-        "Latitude",
-        min_value=6.0,
-        max_value=38.0,
-        value=birth.latitude if restore_coordinates else selected_place.latitude,
-        step=0.000001,
-        format="%.6f",
-        disabled=not exact_coordinates,
-        key=widget_key(f"latitude_{state}_{place_name}_{exact_coordinates}"),
-        help="Decimal degrees, India-only product range.",
-    )
-    longitude = lon_col.number_input(
-        "Longitude",
-        min_value=68.0,
-        max_value=98.0,
-        value=birth.longitude if restore_coordinates else selected_place.longitude,
-        step=0.000001,
-        format="%.6f",
-        disabled=not exact_coordinates,
-        key=widget_key(f"longitude_{state}_{place_name}_{exact_coordinates}"),
-        help="Decimal degrees, India-only product range.",
-    )
-    elevation = st.number_input(
-        "Elevation (m, optional)",
-        min_value=-50.0,
-        max_value=8600.0,
-        value=birth.elevation_m if restore_coordinates else 0.0,
-        step=1.0,
-        format="%.1f",
-        disabled=not exact_coordinates,
-        key=widget_key(f"elevation_{state}_{place_name}_{exact_coordinates}"),
-        help="Optional exact elevation. The default city calculation uses 0 m.",
-    )
-    timezone_name = selected_place.timezone
-    coordinate_source = "manual_override" if exact_coordinates else "city_reference"
-    st.caption(
-        f"Confirm on calculation: {selected_place.label} · {latitude:.6f}°, "
-        f"{longitude:.6f}° · {elevation:g} m · {timezone_name} "
-        f"({coordinate_source.replace('_', ' ')})."
-    )
+    coordinate_source = place.source
 
     with st.expander("Advanced calculation settings"):
         st.caption("Most users can leave these settings unchanged.")
@@ -159,7 +86,7 @@ def _birth_controls() -> None:
             "Rahu / Ketu model",
             ["mean", "true"],
             index=1 if birth and birth.node_model == "true" else 0,
-            key=widget_key("node_model"),
+            key=intake_key("node_model"),
             help=(
                 "Mean and True Rahu/Ketu are different node models. "
                 "Changing this setting requires recalculation."
@@ -170,7 +97,7 @@ def _birth_controls() -> None:
             "D7 (Saptamsa) method",
             d7_labels,
             index=d7_labels.index(d7_profile_label(birth.varga_profile)) if birth else 0,
-            key=widget_key("d7_method"),
+            key=intake_key("d7_method"),
             help=(
                 "This affects D7 only. D1, D2, D9, D10 and the other Vargas "
                 "remain on the frozen AstAi/Parashari formulas."
@@ -179,12 +106,12 @@ def _birth_controls() -> None:
         varga_profile = d7_profile_from_label(d7_method_label)
         birth_time_uncertainty = st.number_input(
             "Birth-time uncertainty ± seconds (optional)",
-            min_value=0.0, key=widget_key("time_uncertainty"),
+            min_value=0.0, key=intake_key("time_uncertainty"),
             value=birth.birth_time_uncertainty_seconds if birth else None,
             step=1.0,
         )
         st.text_input("Parashari Bhava / Chalit", value="Sripati", disabled=True)
-        st.text_input("Timezone", value=timezone_name, disabled=True)
+        st.text_input("Timezone", value=INDIA_TIMEZONE, disabled=True)
         st.caption(
             "Uranus, Neptune and Pluto are always included as non-classical chart bodies. "
             "Traditional algorithms remain restricted to declared classical contributors."
@@ -199,15 +126,17 @@ def _birth_controls() -> None:
         return
 
     st.caption(f"Birth details to confirm: {name.strip()} · {dob:%d/%m/%Y} · {tob:%H:%M:%S}")
+    if preview:
+        compare_source_settings(preview, dob, tob, node_model)
     current_request = ProductBirthData(
         name=name,
-        place_name=selected_place.label,
+        place_name=place.label,
         date_of_birth=dob,
         time_of_birth=tob,
-        latitude=latitude,
-        longitude=longitude,
-        elevation_m=elevation,
-        timezone=timezone_name,
+        latitude=place.latitude,
+        longitude=place.longitude,
+        elevation_m=place.elevation,
+        timezone=INDIA_TIMEZONE,
         node_model=node_model,
         bhava_method="sripati",
         varga_profile=varga_profile,
@@ -216,7 +145,7 @@ def _birth_controls() -> None:
         ephemeris_policy=runtime.policy,
     )
     current_signature = (calculation_request_signature(current_request), coordinate_source)
-    st.session_state["astai_draft_signature"] = current_signature
+    st.session_state["astai_draft_signature"] = None if preview else current_signature
 
     stored_signature = st.session_state.get("astai_chart_request_signature")
     if stored_chart is not None and stored_signature != current_signature:
@@ -226,6 +155,8 @@ def _birth_controls() -> None:
         )
 
     button_label = "Recalculate Kundali" if stored_chart is not None else "Calculate Kundali"
+    if preview:
+        button_label = "Confirm and calculate Kundali"
     if st.button(button_label, type="primary", use_container_width=True):
         try:
             with st.spinner("Calculating Kundali…"):
@@ -242,15 +173,21 @@ def _birth_controls() -> None:
             st.session_state["astai_chart"] = calculated_chart
             st.session_state["astai_coordinate_source"] = coordinate_source
             st.session_state["astai_chart_request_signature"] = current_signature
+            if preview:
+                finish_review(current_request, coordinate_source)
             # Only an actual calculation refreshes the full result area.
             st.rerun()
 
 
 with st.sidebar:
+    pdf_upload()
     _birth_controls()
     if st.session_state.get("astai_chart") is not None:
         st.session_state.setdefault(widget_key("astai_analysis_time"), datetime.now(timezone.utc).isoformat(timespec="seconds"))
     library(private_directory, private_config)
+
+if st.session_state.get("pdf_preview"):
+    show_sources(st.session_state["pdf_preview"])
 
 if runtime.mode == "development":
     st.info(runtime.user_message)

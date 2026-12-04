@@ -2,6 +2,8 @@
 
 For the local pilot's save, reopen, export and deletion workflow, see [Private report store](docs/PRIVATE_STORE.md).
 
+The optional PDF intake opens a supported AstroSage natal panel for review before calculation. [Try it with a fictional PDF](docs/PDF_INTAKE.md)
+
 
 AstAi is being built as a **deterministic, auditable Jyotisha calculation engine first**, with knowledge/RAG and LLM interpretation layered on top later.
 

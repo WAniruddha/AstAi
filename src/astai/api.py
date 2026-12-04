@@ -1,9 +1,10 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict
+from starlette.concurrency import run_in_threadpool
 
 from astai import __version__
 from astai.career_guide import JobPending, generate, read_saved, saved_guide
@@ -16,6 +17,7 @@ from astai.guide_writer import ReportRevision
 from astai.life_pdf import life_pdf
 from astai.life_report import LifeRevision, generate_life, read_saved_life, saved_life
 from astai.models import BirthData, ChartResponse
+from astai.pdf_intake import BirthPreview, IntakeError, MAX_BYTES, preview_pdf
 from astai.private_store import LeaseError, PrivateStore
 from astai.storage_config import storage_config, storage_directory
 
@@ -51,6 +53,23 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
             status_code=500,
             detail="Chart calculation failed. No astrological values were guessed.",
         ) from exc
+
+
+@app.post("/v1/intake/pdf/preview", response_model=BirthPreview)
+async def preview_birth_details(request: Request, response: Response):
+    headers = {"Cache-Control": "no-store"}
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/pdf":
+        raise HTTPException(415, "Send the PDF as application/pdf.", headers=headers)
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "Choose a PDF of 5 MiB or less.", headers=headers)
+        data.extend(chunk)
+    try:
+        response.headers.update(headers)
+        return await run_in_threadpool(preview_pdf, bytes(data))
+    except IntakeError as exc:
+        raise HTTPException(422, str(exc), headers=headers) from None
 
 
 @app.post("/v1/chart/snapshot", response_model=ChartSnapshot)

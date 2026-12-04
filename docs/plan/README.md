@@ -24,6 +24,10 @@ Branch `feat/career-guide` starts at accepted F3 `307e889`. The deterministic wr
 
 Branch `feat/life-report-explorer` starts at accepted F4 `95c71c9`. The offline overview includes an executive summary, eight life-domain chapters and a calculated life-course calendar. The explorer groups nine inspection views and supplies divisional charts and period drill-down. Eight original rule proposals await human review. [Feature evidence, reviewer examples and PDFs](../LIFE_OVERVIEW.md)
 
+## F6 handoff · confirmed PDF intake
+
+F5 passed desktop acceptance and fast-forwarded to `main` at `269478f`. F6 starts there on `feat/confirmed-pdf-intake`. The local importer proposes editable natal fields with page and cell provenance. Confirmation goes through the ordinary chart and report path. The handoff includes a fictional upload and the expected results for correction, calculation and cancellation. [PDF walkthrough and limits](../PDF_INTAKE.md)
+
 ## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.
