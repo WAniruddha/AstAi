@@ -24,7 +24,6 @@ from astai.kp_pdf import kp_pdf
 from astai.models import BirthData
 
 REFERENCE = json.loads((Path(__file__).parent / "fixtures/astrosage_kp_saswad_2000.json").read_text())
-BIRTH = {**REFERENCE["birth"], "ephemeris_policy": "allow_moshier"}
 LORDS = {"MON": "Moon", "MAR": "Mars", "SUN": "Sun", "MER": "Mercury", "JUP": "Jupiter",
          "VEN": "Venus", "SAT": "Saturn", "RAH": "Rahu", "KET": "Ketu"}
 
@@ -58,8 +57,8 @@ def test_identical_display_on_either_side_of_benchmark_boundary(tick):
     assert absolute_dms(nextafter(360.0, 0)) == "000°00′00″"
 
 
-def test_calculated_degrees_and_reference_disagreements_are_visible():
-    chart = calculate_chart(BirthData(**BIRTH))
+def test_calculated_degrees_and_reference_disagreements_are_visible(private_reference):
+    chart = calculate_chart(BirthData(**REFERENCE["birth"], ephemeris_policy="allow_moshier"))
     tables = kp_tables(chart)
     assert tables.node_model == "mean"
     assert tables.chart_id == project_snapshot(chart, datetime(2026, 12, 1, tzinfo=timezone.utc)).chart_id
@@ -105,62 +104,120 @@ def test_calculated_degrees_and_reference_disagreements_are_visible():
     assert len(PdfReader(BytesIO(kp_pdf(archived))).pages) == 1
 
 
-def test_api_respects_node_model_and_optional_bodies_and_handles_missing_cusps():
+def test_api_respects_node_model_and_optional_bodies_and_handles_missing_cusps(pune_archive):
     client = TestClient(app)
-    baseline = client.post("/v1/chart/kp", json=BIRTH)
+    birth = pune_archive["snapshot"]["chart"]["input"]
+    baseline = client.post("/v1/chart/kp", json=birth)
     assert baseline.status_code == 200
     mean = baseline.json()
-    alternative = client.post("/v1/chart/kp", json={**BIRTH, "node_model": "true", "include_outer_planets": False})
+    alternative = client.post("/v1/chart/kp", json={**birth, "node_model": "true", "include_outer_planets": False})
     assert alternative.status_code == 200
     true = alternative.json()
     assert len(true["planets"]) == 9 and true["cusps"] == mean["cusps"]
-    assert true["node_model"] == "true" and true["planets"][7]["rash"] == "Moon"
-    assert mean["planets"][7]["rash"] == "Mercury"
-    chart = calculate_chart(BirthData(**BIRTH))
+    assert mean["node_model"] == "mean" and true["node_model"] == "true"
+    mean_rahu = next(p for p in mean["planets"] if p["label"] == "Rahu")
+    true_rahu = next(p for p in true["planets"] if p["label"] == "Rahu")
+    assert (mean_rahu["rash"], mean_rahu["ss"]) == ("Moon", "Venus")
+    assert true_rahu["longitude"] - mean_rahu["longitude"] > 1
+    chart = calculate_chart(BirthData(**birth))
     incomplete = chart.model_copy(update={"placidus_cusps": chart.placidus_cusps[:-1]})
     assert not kp_tables(incomplete).cusps and len(kp_tables(incomplete).planets) == 12
 
 
 @pytest.mark.parametrize("latitude", [70, -70])
-def test_polar_latitude_explains_why_placidus_is_unavailable(latitude):
+def test_polar_latitude_explains_why_placidus_is_unavailable(latitude, pune_archive):
     client = TestClient(app)
-    for path in ("/v1/chart/kp", "/v1/chart/calculate"):
-        response = client.post(path, json={**BIRTH, "latitude": latitude})
+    birth = {**pune_archive["snapshot"]["chart"]["input"], "latitude": latitude}
+    request = {"birth": birth, "as_of": "2026-12-01T00:00:00Z"}
+    for path, payload in (("/v1/chart/kp", birth), ("/v1/chart/calculate", birth),
+                          ("/v1/chart/snapshot", request), ("/v1/career/evidence", request),
+                          ("/v1/career/guide", request), ("/v1/life/overview", request)):
+        response = client.post(path, json=payload)
         assert response.status_code == 422
         assert "Placidus" in response.json()["detail"] and "latitude" in response.json()["detail"]
 
 
-def test_unrelated_house_calculation_failure_remains_a_server_error(monkeypatch):
-    def unavailable(*args):
-        raise swe.Error("house calculation failed")
+@pytest.mark.parametrize(("system", "diagnostic", "status"), [
+    (b"P", "very close to polar circle, switched to Porphyry", 422),
+    (b"P", "house calculation failed", 500),
+    (b"O", "very close to polar circle, switched to Porphyry", 500),
+    (b"S", "very close to polar circle, switched to Porphyry", 500),
+])
+def test_house_failure_response_depends_on_system_and_diagnostic(monkeypatch, pune_archive, system, diagnostic, status):
+    houses = swe.houses_ex2
+
+    def unavailable(jd, latitude, longitude, house_system, flags):
+        if house_system == system:
+            raise swe.Error(f"swisseph.houses_ex2: {diagnostic}")
+        return houses(jd, latitude, longitude, house_system, flags)
 
     monkeypatch.setattr(swe, "houses_ex2", unavailable)
-    response = TestClient(app).post("/v1/chart/kp", json=BIRTH)
-    assert response.status_code == 500
+    birth = {**pune_archive["snapshot"]["chart"]["input"], "latitude": 66.5}
+    response = TestClient(app).post("/v1/chart/kp", json=birth)
+    assert response.status_code == status
+    if status == 422:
+        assert "Placidus" in response.json()["detail"] and "latitude" in response.json()["detail"]
 
 
-def test_streamlit_and_private_download_use_page_44_named_columns(tmp_path, monkeypatch):
-    from test_private_library_ui import click, download, start_app
+def test_streamlit_import_and_download_fictional_pune_worksheet(tmp_path, monkeypatch, pune_archive):
+    from test_private_library_ui import click, start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path / "device"))
+    monkeypatch.delenv("ASTAI_EPHE_PATH", raising=False)
+    monkeypatch.setenv("SE_EPHE_PATH", str(tmp_path))
+    sample = Path(__file__).resolve().parents[1] / "docs/examples/birth-details.pdf"
+    ui = start_app()
+    ui.file_uploader[0].upload(sample.name, sample.read_bytes(), "application/pdf").run()
+    assert ui.sidebar.text_input[0].value == "Pilot PDF"
+    assert ui.date_input[0].value == date(2000, 2, 29) and ui.time_input[0].value == time(0, 0, 1)
+    click(ui, "Confirm and calculate Kundali")
+    tables = kp_tables(ui.session_state["astai_chart"])
+    assert tables.chart_id == pune_archive["snapshot"]["chart_id"] and tables.backend == "moshier"
+    assert (tables.place_name, tables.latitude, tables.longitude) == ("Pune, Maharashtra, India", 18.5204, 73.8567)
+    assert_kp_downloads(ui, tables, cusp=(1, ("211-12-25", "MAR", "JUP", "MAR", "VEN"), 0),
+                        planet=("Sun", ("315-42-17", "SAT", "RAH", "VEN", "MON"), 0))
+
+
+def test_streamlit_and_private_download_use_page_44_named_columns(private_reference, tmp_path, monkeypatch):
+    from test_private_library_ui import click, start_app
 
     monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
     sample = Path(__file__).resolve().parents[1] / REFERENCE["source_file"]
     pdf = sample.read_bytes()
     assert sha256(pdf).hexdigest() == REFERENCE["source_sha256"]
+    lines = PdfReader(BytesIO(pdf)).pages[REFERENCE["kp_page"] - 1].extract_text().splitlines()
+    cusps = lines.index("Cusp Degree RASH NAK SUB SS") + 1
+    planets = lines.index("Planet Degree RASH NAK SUB SS") + 1
+    assert [s.split() for s in lines[cusps:cusps + 12]] == [[k, *v] for k, v in REFERENCE["cusps"].items()]
+    for position, lords, (name, expected) in zip(
+        lines[planets:planets + 12], lines[planets + 12:planets + 24], REFERENCE["planets"].items(), strict=True
+    ):
+        body, degree = position.split()
+        assert body.removesuffix("[R]") == name and [degree, *lords.split()] == expected
     ui = start_app()
     ui.file_uploader[0].upload(sample.name, pdf, "application/pdf").run()
-    assert ui.date_input[0].value == date.fromisoformat(BIRTH["date_of_birth"])
-    assert ui.time_input[0].value == time.fromisoformat(BIRTH["time_of_birth"])
+    birth = REFERENCE["birth"]
+    assert ui.date_input[0].value == date.fromisoformat(birth["date_of_birth"])
+    assert ui.time_input[0].value == time.fromisoformat(birth["time_of_birth"])
     next(box for box in ui.selectbox if box.label == "State / Union Territory").select("Maharashtra").run()
     next(box for box in ui.selectbox if box.label == "City / town").select("Enter an unlisted Indian city or town").run()
     assert next(box for box in ui.text_input if box.label == "Unlisted Indian city or town").value == "Saswad"
     ui.sidebar.text_input[0].input("KP column reference").run()
     click(ui, "Confirm and calculate Kundali")
-    assert any(tab.label == "KP system" for tab in ui.tabs)
     tables = kp_tables(ui.session_state["astai_chart"])
     assert tables.place_name == "Saswad, Maharashtra, India"
-    assert tables.latitude == pytest.approx(BIRTH["latitude"], rel=0, abs=1e-9)
-    assert tables.longitude == BIRTH["longitude"]
+    assert tables.latitude == pytest.approx(birth["latitude"], rel=0, abs=1e-9)
+    assert tables.longitude == birth["longitude"]
     assert datetime.fromisoformat(tables.utc_datetime) == datetime.fromisoformat(REFERENCE["printed_utc"])
+    assert_kp_downloads(ui, tables, cusp=(4, REFERENCE["cusps"]["4"], 25),
+                        planet=("Sun", REFERENCE["planets"]["Sun"], 77))
+
+
+def assert_kp_downloads(ui, tables, *, cusp, planet):
+    from test_private_library_ui import download
+
+    assert any(tab.label == "KP system" for tab in ui.tabs)
+    assert len(tables.cusps) == len(tables.planets) == 12
     assert download(ui, "Download KP tables (JSON)") == tables.model_dump(mode="json")
     link = next(m.value for m in ui.markdown if "Download KP tables (PDF)" in m.value)
     content = base64.b64decode(link.split("base64,")[1].split('"')[0])
@@ -173,18 +230,19 @@ def test_streamlit_and_private_download_use_page_44_named_columns(tmp_path, monk
     assert tables.chart_id in text and "/input/date_of_birth" in text and "/metadata/ayanamsa_degrees" in text
     assert "SIDEREAL_STANDARD" in text and "ASTRONOMY_COMPUTED" in text
     lines = [line.split() for line in pages[0].extract_text(extraction_mode="layout").splitlines()]
-    for label, group, identifier, tolerance in (("Cusp", "cusps", 4, 25), ("Planet", "planets", "Sun", 77)):
+    for label, rows, (identifier, expected, tolerance) in (("Cusp", tables.cusps, cusp),
+                                                          ("Planet", tables.planets, planet)):
         headers = [label, "Degree", "RASH", "NAK", "SUB", "SS"]
         frame = next(d.value for d in ui.dataframe if list(d.value.columns) == headers)
-        assert frame.to_dict("records") == [r.columns(label) for r in getattr(tables, group)]
+        assert frame.to_dict("records") == [r.columns(label) for r in rows]
         screen_row = frame.loc[frame[label] == identifier].iloc[0]
         cells = next(row for row in lines[lines.index(headers) + 1:] if row[:1] == [str(identifier)])
         pdf_row = dict(zip(headers, cells, strict=True))
-        printed, *lords = REFERENCE[group][str(identifier)]
+        printed, *lords = expected
         for row in (screen_row, pdf_row):
             assert [row[k] for k in headers[2:]] == [LORDS[k] for k in lords]
             dms = re.fullmatch(r"(\d{3})°(\d{2})['′](\d{2})[\"″]", row["Degree"])
-            assert dms and abs(angle("-".join(dms.groups())) - angle(printed)) * 3600 < tolerance
+            assert dms and angle("-".join(dms.groups())) == pytest.approx(angle(printed), abs=tolerance / 3600, rel=0)
 
 
 @pytest.mark.skipif(not PRIVATE_OUTPUT_SUPPORTED, reason="Private benchmark writes require POSIX file operations")
@@ -236,11 +294,11 @@ def test_private_benchmark_requires_posix_before_creating_output(tmp_path, monke
     assert not output.exists()
 
 
-def test_moshier_worksheet_is_available_but_ineligible_for_pinned_comparison(tmp_path, monkeypatch):
+def test_moshier_worksheet_is_available_but_ineligible_for_pinned_comparison(tmp_path, monkeypatch, pune_archive):
     from evaluation.kp_reference import comparison_pdf
 
     monkeypatch.setenv("SE_EPHE_PATH", str(tmp_path))
-    chart = calculate_chart(BirthData(**BIRTH))
+    chart = calculate_chart(BirthData(**pune_archive["snapshot"]["chart"]["input"]))
     tables = kp_tables(chart)
     assert tables.backend == "moshier" and len(tables.planets) == 12
     with pytest.raises(ValueError, match="requires the pinned DE441"):
@@ -248,7 +306,7 @@ def test_moshier_worksheet_is_available_but_ineligible_for_pinned_comparison(tmp
 
 
 @pytest.mark.skipif(not PRIVATE_OUTPUT_SUPPORTED, reason="Private benchmark writes require POSIX file operations")
-def test_saswad_benchmark_checks_both_opened_files_before_writing(tmp_path):
+def test_saswad_benchmark_checks_both_opened_files_before_writing(private_reference, tmp_path):
     configured = Path(os.environ.get("ASTAI_EPHE_PATH") or ".local/swiss-kp").resolve()
     files = [configured / name for name in ("sepl_18.se1", "semo_18.se1")]
     if not all(f.is_file() and sha256(f.read_bytes()).hexdigest() == identity.split()[-1]

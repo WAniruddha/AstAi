@@ -42,7 +42,7 @@ def _birth_data(reference: dict, **updates) -> BirthData:
 
 
 @pytest.fixture(scope="module")
-def reference() -> dict:
+def reference(private_reference) -> dict:
     return _load_reference()
 
 

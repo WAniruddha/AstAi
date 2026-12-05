@@ -40,10 +40,13 @@ sha256sum --check <<'HASHES'
 1ca07bd67c24374d77226180c20a4f9996cba013697894810518e7eb582ca4f7  .local/swiss-kp/semo_18.se1
 HASHES
 export ASTAI_EPHE_PATH="$PWD/.local/swiss-kp"
+ASTAI_PRIVATE_REFERENCE=1 python -m pytest -q tests/test_astrosage_saswad_2000.py tests/test_kp_positions.py tests/test_chart_snapshot.py
 output=$(mktemp -d)
 SE_EPHE_PATH="$ASTAI_EPHE_PATH" python evaluation/kp_reference.py "$output"
 printf 'Private benchmark PDFs in %s\n' "$output"
 ```
+
+The default test run imports the fictional Pune PDF. Setting `ASTAI_PRIVATE_REFERENCE=1` also exercises the original Saswad import and the page 44 comparison locally.
 
 The comparison checks the `swiss` return flag and the names, DE441 releases and SHA-256 digests of both files actually opened. The recorded run used Swiss Ephemeris 2.10.03. Ordinary charts record their own backend and available file identities. Each benchmark run needs two unused filenames in an owner-private directory. Both PDFs are created with owner-only permissions. [Official data revision](https://github.com/aloistr/swisseph/tree/255717a309b3f14d1c7610baa1810b1d74510437/ephe)
 

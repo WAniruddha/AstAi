@@ -277,8 +277,11 @@ def _build_house_cusps(
     try:
         raw_cusps, *_ = swe.houses_ex2(jd_ut, latitude, longitude, house_system, swe.FLG_SIDEREAL)
     except swe.Error as exc:
-        if house_system == b"P" and str(exc).endswith("within polar circle, switched to Porphyry"):
-            raise ValueError("Placidus house cusps are undefined at this polar latitude.") from exc
+        if house_system == b"P" and str(exc).endswith((
+            "within polar circle, switched to Porphyry",
+            "very close to polar circle, switched to Porphyry",
+        )):
+            raise ValueError("Swiss Ephemeris cannot calculate Placidus house cusps at this latitude.") from exc
         raise
 
     cusps: list[HouseCusp] = []

@@ -235,9 +235,10 @@ def chart_chapters(snapshot):
     evidence.update({k: evidence_line(k, snapshot.facts[k]) for k in active})
     summary = (
         f"The chart supplies {available_houses} of eight Whole Sign house records for this overview. "
-        "Use D1 to locate a house and D9 to compare a planet’s sign in the ninth division. "
-        "The calendar shows the calculated periods for the selected date."
+        "Use D1 to locate a house and D9 to compare a planet’s sign in the ninth division."
     )
+    if active:
+        summary += " The calendar shows the calculated periods for the selected date."
     if "D1.H1" in evidence and "D1.H10" in evidence:
         summary += f" The first house opens in {houses[1][1].sign} and the tenth in {houses[10][1].sign}."
     if findings:
@@ -307,6 +308,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
     subs = tuple(child for md in majors for child in period_rows(chart, "AD", md))
     meta = chart.metadata
     birth = datetime.fromisoformat(meta.utc_datetime).astimezone(ZoneInfo(chart.input.timezone))
+    has_running_path = "vimshottari.MD" in sections[0].fact_ids
     instants = [
         (
             "At birth",
@@ -316,7 +318,8 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         (
             "Selected analysis instant",
             snapshot.as_of,
-            "Use the running path in the overview to locate this reading within the major period.",
+            "Use the running path in the overview to locate this reading within the major period."
+            if has_running_path else "A complete period sequence is unavailable for this date.",
         ),
     ]
     prompts = {
@@ -349,7 +352,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
     period_omissions = []
     if not majors:
         period_omissions.append("No audited major-period timeline is available.")
-    if not any(k.startswith("vimshottari.") for k in sections[0].fact_ids):
+    if not has_running_path:
         period_omissions.append("A complete running MD/AD/PD chain is unavailable at the analysis instant.")
     if horizon and majors:
         for start, end in period_gaps(majors, birth, horizon):

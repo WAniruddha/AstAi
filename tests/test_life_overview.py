@@ -163,7 +163,10 @@ def test_partial_and_empty_optional_capabilities():
     outside = generate_life(
         project_snapshot(base.chart, base.chart.vimshottari.coverage_end + timedelta(days=1))
     )
-    assert not next(c for c in outside.checkpoints if c.title == "Selected analysis instant").period
+    checkpoint = next(c for c in outside.checkpoints if c.title == "Selected analysis instant")
+    assert checkpoint.period is None
+    assert "unavailable" in checkpoint.reflection
+    assert "calculated periods for the selected date" not in outside.draft.sections[0].introduction
 
 
 def test_saved_life_exports_and_chart_ownership(tmp_path, monkeypatch):

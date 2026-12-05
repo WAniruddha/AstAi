@@ -81,7 +81,7 @@ def test_api_snapshot_replays_and_sources_resolve():
     assert edited["snapshot_id"] != snapshot["snapshot_id"]
 
 
-def test_stage_report_d10_and_k1_house_lords():
+def test_stage_report_d10_and_k1_house_lords(private_reference):
     # User's S0-S4 PDF pp. 1, 6 and 8. Compare matching Whole Sign tables.
     birth = {**BIRTH, "place_name": "Saswad", "date_of_birth": "2000-08-27",
              "time_of_birth": "13:37:00", "latitude": 18.3433, "longitude": 74.0310}

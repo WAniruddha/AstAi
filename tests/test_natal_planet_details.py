@@ -4,9 +4,7 @@ import base64
 from datetime import datetime, timezone
 from fractions import Fraction
 from functools import lru_cache
-import gzip
 from io import BytesIO
-import json
 from math import inf, nextafter
 from pathlib import Path
 import re
@@ -233,15 +231,9 @@ def test_devanagari_birthplace_is_embedded_in_every_worksheet():
         assert all("/FontFile2" in font["/FontDescriptor"] for font in text_fonts)
 
 
-def pune_archive():
-    fixture = Path(__file__).parent / "fixtures/fictional_pune_f6.json.gz"
-    with gzip.open(fixture, "rt", encoding="utf-8") as stream:
-        return json.load(stream)
-
-
-def test_published_pune_guides_and_annexes_share_their_revisions_and_chart():
+def test_published_pune_guides_and_annexes_share_their_revisions_and_chart(pune_archive):
     examples = Path(__file__).resolve().parents[1] / "docs/examples"
-    snapshot = pune_archive()["snapshot"]
+    snapshot = pune_archive["snapshot"]
     expected_chart = snapshot["chart_id"]
     bodies = {p["body"] for p in snapshot["chart"]["planets"]}
     published_rows = []
@@ -309,12 +301,13 @@ def test_streamlit_positions_and_d1_legend(tmp_path, monkeypatch):
      (LIFE, "life", "life-overview", read_saved_life)],
 )
 def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
-    tmp_path, monkeypatch, kind, key, route, reopen
+    tmp_path, monkeypatch, kind, key, route, reopen, pune_archive
 ):
+    from test_private_library_ui import click, start_app
+
     monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
-    archive = pune_archive()
-    snapshot = ChartSnapshot.model_validate(archive["snapshot"])
-    old = archive[key]
+    snapshot = ChartSnapshot.model_validate(pune_archive["snapshot"])
+    old = pune_archive[key]
     store, owner = PrivateStore(tmp_path), new_owner_key()
     run = store.save(owner, snapshot)
     job = store.create_job(owner, run, JobSpec(kind=kind, model_version="offline",
@@ -332,14 +325,32 @@ def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
     display = report_charts(restored, snapshot)
     assert display.positions == natal_positions(snapshot.chart)
     assert {"D1", "D9", "D10"} <= {chart.code for chart in display.diagrams}
-    for fmt in ("pdf", "annex"):
+    ui = start_app()
+    next(box for box in ui.checkbox if box.label == "Reopen a saved library").check().run()
+    next(field for field in ui.text_input if field.label == "Recovery key").input(owner).run()
+    click(ui, "Unlock saved charts")
+    click(ui, "Open saved chart")
+    if kind == CAREER:
+        prepare, filenames = "Prepare PDF downloads", ("career", "annex")
+    else:
+        prepare, filenames = "Prepare life overview PDFs", ("life-overview", "life-annex")
+    next(box for box in ui.checkbox if box.label == prepare).check().run()
+    assert not ui.exception
+    for fmt, prefix in zip(("pdf", "annex"), filenames, strict=True):
         pdf = client.get(f"{url}/{revision_id}", params={"format": fmt}, headers=headers)
         assert pdf.status_code == 200
-        pages = PdfReader(BytesIO(pdf.content)).pages
-        text = " ".join(" ".join(p.extract_text().split()) for p in pages)
-        assert display.source_note and display.source_note in text and revision_id in text
-        assert "KP cuspal positions" not in text and "worksheet computed on demand" in text
-        assert "D1 · Lagna" in text and "Planetary positions" in text and "Me(R,C)" in text
+        link = next(m.value for m in ui.markdown if f'download="{prefix}-{revision_id}.pdf"' in m.value)
+        payload = re.search(r'href="data:application/pdf;base64,([^"]+)"', link).group(1)
+        for content in (pdf.content, base64.b64decode(payload, validate=True)):
+            pages = PdfReader(BytesIO(content)).pages
+            text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+            assert revision_id in text
+            assert f"Supplemental chart details are projected from saved chart {old['chart_id']}." in text
+            assert "worksheet computed on demand" in text
+            assert "KP cuspal positions" not in text and "KP planetary positions" not in text
+            assert "D1 · Lagna" in text and "Planetary positions" in text and "Me(R,C)" in text
+            if kind == CAREER:
+                assert "kp.sub_lords" in text
     owned = store.load(owner, run)
     separate = kp_tables(owned.chart)
     assert separate.chart_id == old["chart_id"] and len(separate.cusps) == len(separate.planets) == 12
@@ -352,5 +363,5 @@ def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
         assert any(item.startswith("kp.sub_lords") for item in restored.omissions)
         assert not any(item.startswith("kp.sub_lords") for item in fresh["omissions"])
         assert any(item.startswith("kp.significators") for item in fresh["omissions"])
-    assert store.load(owner, run).model_dump(mode="json") == archive["snapshot"]
+    assert store.load(owner, run).model_dump(mode="json") == pune_archive["snapshot"]
     assert store.export_report(owner, revision_id, run) == before
