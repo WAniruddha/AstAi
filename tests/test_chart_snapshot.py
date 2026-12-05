@@ -22,6 +22,20 @@ def request_snapshot(birth=BIRTH, as_of=AS_OF):
     return CLIENT.post("/v1/chart/snapshot", json={"birth": birth, "as_of": as_of})
 
 
+def test_strict_mode_refuses_chart_and_reports_when_ephemeris_files_are_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("SE_EPHE_PATH", str(tmp_path))
+    monkeypatch.setenv("ASTAI_EPHE_PATH", str(tmp_path))
+    birth = {**BIRTH, "ephemeris_policy": "strict_swiss"}
+    request = {"birth": birth, "as_of": AS_OF}
+    for route in ("/v1/chart/calculate", "/v1/chart/snapshot", "/v1/career/guide", "/v1/life/overview"):
+        response = CLIENT.post(route, json=birth if route.endswith("/calculate") else request)
+        assert response.status_code == 503
+        assert "Strict ephemeris" in response.json()["detail"]
+    permitted = request_snapshot()
+    assert permitted.status_code == 200
+    assert permitted.json()["chart"]["metadata"]["actual_ephemeris_backend"] == "moshier"
+
+
 def test_snapshot_requires_a_display_name_without_changing_legacy_calculation():
     birth = BIRTH.copy()
     del birth["name"]
@@ -67,7 +81,7 @@ def test_api_snapshot_replays_and_sources_resolve():
     assert edited["snapshot_id"] != snapshot["snapshot_id"]
 
 
-def test_stage_report_d10_and_k1_house_lords():
+def test_stage_report_d10_and_k1_house_lords(private_reference):
     # User's S0-S4 PDF pp. 1, 6 and 8. Compare matching Whole Sign tables.
     birth = {**BIRTH, "place_name": "Saswad", "date_of_birth": "2000-08-27",
              "time_of_birth": "13:37:00", "latitude": 18.3433, "longitude": 74.0310}

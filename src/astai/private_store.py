@@ -352,6 +352,17 @@ class PrivateStore:
                           "request_key": row["request_key"], "digest": row["digest"],
                           "body": json.loads(row["payload"])})
 
+    def report_section(self, owner: str, run: str, report_id: str, kind: str, section: str) -> dict:
+        record = json.loads(self.export_report(owner, report_id, run))
+        if record["versions"]["kind"] != kind:
+            raise LookupError("Saved report unavailable")
+        body = record["body"]["sections"][section]
+        if (body["revision_id"], body["chart_id"], body["snapshot_id"]) != (
+            report_id, record["chart_id"], record["snapshot_id"]
+        ):
+            raise ValueError("Saved revision identity conflict")
+        return body
+
 
 if __name__ == "__main__":
     from astai.storage_config import storage_config, storage_directory

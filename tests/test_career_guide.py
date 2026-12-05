@@ -51,8 +51,14 @@ def test_offline_real_catalogue_and_rendered_annex():
     assert "no approved finding" in r.draft.sections[0].interpretation.lower()
     pdf, guide = pdf_pages(report_pdf(r))
     _, annex = pdf_pages(report_pdf(r, annex_only=True))
-    assert "Vocational synthesis" in guide and "Technical annex" in guide
-    assert "Vocational synthesis" not in annex and "Rule coverage" in annex
+    assert "Should I change roles?" in guide and "Technical annex" in guide
+    assert "Should I change roles?" not in annex and "Rule coverage" in annex
+    house = next(f for f in r.evidence if f.key == "D1.H10")
+    house_line = f"{house.key} · {house.value}"
+    blind = evaluation.blind_record(r).split("Technical annex")[0]
+    assert blind.count(r.chart_trace) == 1 and house_line not in blind
+    without_trace = evaluation.blind_record(r.model_copy(update={"chart_trace": ""})).split("Technical annex")[0]
+    assert house_line in without_trace
     for text in [guide, annex]:
         assert r.revision_id in text and r.as_of.isoformat() in text
         for row in r.evidence:
@@ -215,7 +221,7 @@ def test_ui_generate_export_regenerate_save_and_reopen(tmp_path, monkeypatch):
     assert ui.session_state["session_guides"][0] == first
     assert first.mode == "offline" and not (tmp_path / "device").exists()
     next(w for w in ui.checkbox if w.label == "Prepare PDF downloads").check().run()
-    assert sum("data:application/pdf" in w.value for w in ui.markdown) == 2
+    assert sum("data:application/pdf" in w.value and first.revision_id in w.value for w in ui.markdown) == 2
     click(ui, "Generate another career guide revision")
     second = ui.session_state["session_guides"][-1]
     assert second.revision_id != first.revision_id
@@ -273,6 +279,41 @@ def test_competing_submissions_never_bill_twice(tmp_path):
             release.set()
         first = job.result()
     assert submit() == first and len(calls) == 1
+
+
+def test_erasing_a_chart_during_generation_prevents_late_publication(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    writer = PrivateStore(tmp_path)
+    library = PrivateStore(tmp_path)
+    owner = new_owner_key()
+    run = writer.save(owner, charts()[39])
+    previous = saved_guide(writer, owner, run)
+    in_flight, resume = Event(), Event()
+
+    def delayed_response(request):
+        in_flight.set()
+        assert resume.wait(10)
+        return evaluation.mock_endpoint(0).handle_request(request)
+
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(saved_guide, writer, owner, run, opt_in=True, provider=PROVIDER,
+                              transport=httpx.MockTransport(delayed_response))
+        try:
+            assert in_flight.wait(10)
+            library.delete(owner, run)
+        finally:
+            resume.set()
+        with pytest.raises(LookupError):
+            pending.result(timeout=10)
+
+    reopened = PrivateStore(tmp_path)
+    assert reopened.list_runs(owner) == []
+    assert reopened.pending_jobs(owner) == []
+    assert reopened.list_reports(owner, run) == []
+    with pytest.raises(LookupError):
+        reopened.export_report(owner, previous.revision_id)
 
 
 def test_provider_crash_reclaim_stays_within_original_budget(tmp_path):

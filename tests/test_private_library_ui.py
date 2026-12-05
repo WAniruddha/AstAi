@@ -1,9 +1,11 @@
 import base64
 from datetime import date, time
 import json
+import os
 from pathlib import Path
 import re
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 
@@ -82,6 +84,64 @@ def test_idle_session_forgets_draft_chart_and_unlock_key(tmp_path, monkeypatch):
     assert "astai_chart" not in ui.session_state
     assert "private_owner" not in ui.session_state
     assert ui.sidebar.text_input[0].value == ""
+
+
+@pytest.mark.parametrize("use_files", [False, True], ids=["strict-without-files", "strict-with-files"])
+def test_reopen_keeps_archived_backend_and_readers_until_explicit_calculation(tmp_path, monkeypatch, use_files):
+    from astai.private_store import PrivateStore
+
+    swiss = os.environ.get("ASTAI_EPHE_PATH") if use_files else None
+    if use_files and not swiss:
+        pytest.skip("Configure file-backed Swiss Ephemeris to exercise a successful backend change")
+    empty = tmp_path / "empty-ephemeris"
+    empty.mkdir()
+    directory = tmp_path / "device"
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(directory))
+    monkeypatch.delenv("ASTAI_EPHE_PATH", raising=False)
+    monkeypatch.setenv("SE_EPHE_PATH", str(empty))
+    ui = start_app()
+    calculate(ui, "Fictional archived reader")
+    click(ui, "Generate career guide")
+    click(ui, "Generate life overview")
+    career_id = ui.session_state["session_guides"][0].revision_id
+    life_id = ui.session_state["session_life"][0].revision_id
+    click(ui, "Save on this device")
+    owner, run = ui.session_state["private_owner"], ui.session_state["private_open_run"]
+    store = PrivateStore(directory)
+    archived = store.load(owner, run)
+    assert archived.chart.metadata.actual_ephemeris_backend == "moshier"
+
+    monkeypatch.setenv("ASTAI_EPHE_PATH", swiss or str(empty))
+    monkeypatch.setenv("SE_EPHE_PATH", swiss or str(empty))
+    click(ui, "Open saved chart")
+    assert ui.session_state["private_open_run"] == run
+    assert next(w for w in ui.selectbox if w.label == "Saved career guide revision").value == career_id
+    assert next(w for w in ui.selectbox if w.label == "Life overview revision").value == life_id
+    assert any(career_id in c.value for c in ui.caption) and any(life_id in c.value for c in ui.caption)
+    assert not ui.error
+    worksheet = download(ui, "Download KP tables (JSON)")
+    assert worksheet["backend"] == "moshier" and worksheet["chart_id"] == archived.chart_id
+    assert any("Download KP tables (PDF)" in row.value for row in ui.markdown)
+    ui.time_input[0].set_value(time(0, 1, 1)).run()
+    assert any("last calculated result" in warning.value for warning in ui.warning)
+    assert not {"Saved career guide revision", "Life overview revision"} & {w.label for w in ui.selectbox}
+    assert not any("Download KP tables" in row.value for row in ui.markdown)
+    assert ui.session_state["private_open_run"] == run
+    ui.time_input[0].set_value(time(0, 0, 1)).run()
+    assert download(ui, "Download KP tables (JSON)") == worksheet
+
+    click(ui, "Recalculate Kundali")
+    if swiss:
+        assert "private_open_run" not in ui.session_state
+        computed = ui.session_state["astai_chart"].metadata
+        assert computed.ephemeris_policy == "strict_swiss"
+        assert computed.actual_ephemeris_backend in ("swiss", "jpl")
+        assert download(ui, "Download KP tables (JSON)")["backend"] == computed.actual_ephemeris_backend
+    else:
+        assert any("Calculation failed" in error.value for error in ui.error)
+        assert ui.session_state["private_open_run"] == run
+    assert store.load(owner, run) == archived
+    assert set(store.list_reports(owner, run)) == {career_id, life_id}
 
 
 def test_owned_exports_round_trip_and_logs_exclude_personal_values(tmp_path, monkeypatch, caplog):

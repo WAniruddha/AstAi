@@ -79,6 +79,7 @@ def test_reviewed_rule_and_worked_counterexample(monkeypatch, domain, index, sig
     )
     accepted = generate_life(yes)
     ch = next(c for c in accepted.draft.sections if c.id == domain)
+    assert ch.introduction.startswith(rule.introduction) and ch.reflection == rule.reflection
     assert ch.finding_ids == (rule.key,) and accepted.findings[0].fact_id in ch.fact_ids
     assert accepted.findings[0].meaning == rule.reading and not generate_life(no).findings
     withheld = yes.model_copy(
@@ -129,7 +130,7 @@ def test_all_diagrams_and_period_drilldown_match_original_rows():
             assert min(pd[-1].end, horizon) == min(child.end, horizon)
             assert all(p.parents == (selected.lord, child.lord) for p in pd)
     assert not md[0].contains(md[0].end) and md[1].contains(md[0].end)
-    assert len(enabled_views(chart)) == 9
+    assert len(enabled_views(chart)) == 10
 
 
 def test_partial_and_empty_optional_capabilities():
@@ -162,7 +163,10 @@ def test_partial_and_empty_optional_capabilities():
     outside = generate_life(
         project_snapshot(base.chart, base.chart.vimshottari.coverage_end + timedelta(days=1))
     )
-    assert not next(c for c in outside.checkpoints if c.title == "Selected analysis instant").period
+    checkpoint = next(c for c in outside.checkpoints if c.title == "Selected analysis instant")
+    assert checkpoint.period is None
+    assert "unavailable" in checkpoint.reflection
+    assert "calculated periods for the selected date" not in outside.draft.sections[0].introduction
 
 
 def test_saved_life_exports_and_chart_ownership(tmp_path, monkeypatch):

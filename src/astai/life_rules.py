@@ -68,8 +68,9 @@ RULES = (
         body="Saturn",
         reading="This reading frames responsibility as a question of what can be maintained after an initial handoff.",
         limit="Occupants alone establish neither a profession nor a promotion.",
-        introduction="Consider a piece of work that continued after you handed it over. The document, habit or relationship that kept it going may tell you more about your contribution than a job title does. This chapter uses the natal tenth house. The career guide compares additional techniques.",
-        reflection="Choose one deliverable and ask its next user what they needed from you. Compare that answer with what you spent the most effort producing.",
+        introduction="Which responsibilities are worth taking on at work?",
+        reflection=("For your next handoff, agree who will use the result and what they need it to do. "
+                    "After delivery, ask whether it worked. Use that answer before accepting a larger version of the same responsibility."),
     ),
     LifeRule(
         domain="relationships",

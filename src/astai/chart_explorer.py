@@ -1,12 +1,16 @@
 """Read audited chart rows without recomputing planetary placements or period boundaries."""
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
-from astai.guide_writer import Frozen
-from astai.models import ChartResponse, DashaPeriod
+from astai.models import ChartResponse, DashaPeriod, Frozen
+from astai.presentation import Marker, NatalPosition, natal_positions
+
+
+CAREER_CHARTS = ("D1", "D9", "D10")
 
 
 def audited(chart, code):
@@ -27,6 +31,13 @@ class ChartDiagram(Frozen):
     source: str
     cells: tuple[SignCell, ...]
     sensitivity: str | None
+    planet_markers: dict[str, tuple[Marker, ...]] | None = None
+
+
+def verified_natal_positions(chart: ChartResponse) -> tuple[NatalPosition, ...]:
+    if audited(chart, "ASTRONOMY_COMPUTED") and audited(chart, "SIDEREAL_STANDARD"):
+        return natal_positions(chart)
+    return ()
 
 
 def available_vargas(chart: ChartResponse, omissions=()):
@@ -58,9 +69,11 @@ def available_vargas(chart: ChartResponse, omissions=()):
     return available
 
 
-def diagrams(chart: ChartResponse, omissions=()) -> tuple[ChartDiagram, ...]:
+def diagrams(chart: ChartResponse, omissions=(), *, codes=None, positions=None) -> tuple[ChartDiagram, ...]:
     result = []
     for index, v in available_vargas(chart, omissions).values():
+        if codes is not None and v.varga not in codes:
+            continue
         cells = tuple(
             SignCell(
                 sign=sign,
@@ -69,6 +82,11 @@ def diagrams(chart: ChartResponse, omissions=()) -> tuple[ChartDiagram, ...]:
             )
             for i, sign in enumerate(SIGNS)
         )
+        markers = None
+        if v.varga == "D1":
+            rows = verified_natal_positions(chart) if positions is None else positions
+            if rows:
+                markers = {p.body: p.markers for p in rows if p.markers}
         result.append(
             ChartDiagram(
                 code=v.varga,
@@ -78,9 +96,39 @@ def diagrams(chart: ChartResponse, omissions=()) -> tuple[ChartDiagram, ...]:
                 source=f"/shodashavarga/{index}",
                 cells=cells,
                 sensitivity=v.sensitivity_note,
+                planet_markers=markers,
             )
         )
     return tuple(result)
+
+
+@dataclass(frozen=True)
+class ReportCharts:
+    diagrams: tuple[ChartDiagram, ...]
+    positions: tuple[NatalPosition, ...]
+    source_note: str = ""
+
+
+def report_charts(report, snapshot=None) -> ReportCharts:
+    charts, positions = report.diagrams, report.natal_positions
+    if snapshot is None or (snapshot.chart_id, snapshot.snapshot_id) != (report.chart_id, report.snapshot_id):
+        return ReportCharts(charts, positions)
+    if "natal_positions" not in report.model_fields_set:
+        positions = verified_natal_positions(snapshot.chart)
+    if "diagrams" not in report.model_fields_set:
+        charts = diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions)
+    else:
+        for index, chart in enumerate(charts):
+            if chart.code == "D1" and "planet_markers" not in chart.model_fields_set:
+                natal = diagrams(snapshot.chart, snapshot.omissions, codes=("D1",), positions=positions)
+                if natal and (chart.cells, chart.ascendant) == (natal[0].cells, natal[0].ascendant):
+                    marked = chart.model_copy(update={"planet_markers": natal[0].planet_markers})
+                    charts = (*charts[:index], marked, *charts[index + 1:])
+                break
+    note = ""
+    if (charts, positions) != (report.diagrams, report.natal_positions):
+        note = f"Supplemental chart details are projected from saved chart {snapshot.chart_id}."
+    return ReportCharts(charts, positions, note)
 
 
 class PeriodRow(Frozen):
@@ -169,6 +217,10 @@ def enabled_views(chart: ChartResponse, omissions=()):
             "Placidus cusps",
             sidereal and bool(chart.placidus_cusps),
             "Lahiri sidereal Placidus",
+        ),
+        (
+            "KP system", "KP positions", (astro and bool(chart.planets)) or (sidereal and bool(chart.placidus_cusps)),
+            "KP New · Placidus cusps and planetary lord tables",
         ),
         (
             "Divisions and strength",

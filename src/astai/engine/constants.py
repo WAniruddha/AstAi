@@ -3,6 +3,27 @@ SIGNS = (
     "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
 )
 
+# Display order for the nine Vedic bodies, followed by optional outer planets.
+VEDIC_BODIES = ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu")
+BODIES = (*VEDIC_BODIES, "Uranus", "Neptune", "Pluto")
+
+# Kundali Master Prompt V3.1, Appendix K1. The default is single rulership.
+SIGN_LORDS = {
+    "Aries": "Mars", "Taurus": "Venus", "Gemini": "Mercury", "Cancer": "Moon",
+    "Leo": "Sun", "Virgo": "Mercury", "Libra": "Venus", "Scorpio": "Mars",
+    "Sagittarius": "Jupiter", "Capricorn": "Saturn", "Aquarius": "Saturn", "Pisces": "Jupiter",
+}
+
+
+# V3.1 K3, in exaltation/debilitation order. D1 also distinguishes the degree
+# ranges occupied by Moolatrikona and own sign for the Moon and Mercury.
+DIGNITY_SIGNS = {
+    "Sun": ("Aries", "Libra"), "Moon": ("Taurus", "Scorpio"),
+    "Mars": ("Capricorn", "Cancer"), "Mercury": ("Virgo", "Pisces"),
+    "Jupiter": ("Cancer", "Capricorn"), "Venus": ("Pisces", "Virgo"),
+    "Saturn": ("Libra", "Aries"),
+}
+
 NAKSHATRAS = (
     "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
     "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni",

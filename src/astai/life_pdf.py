@@ -3,77 +3,18 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from reportlab.graphics.shapes import Drawing, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.utils import simpleSplit
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+from astai.chart_explorer import ReportCharts, report_charts
+from astai.kp import ARCHIVED_KP_NOTE
+from astai.kp_pdf import kp_appendix
+from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows, position_appendix
+from astai.presentation import D1_MARKER_KEY
 from astai.guide_pdf import ACCENT, INK
 from astai.life_report import LifeRevision
-
-# Fixed-sign South Indian layout, clockwise from Aries. Each cell also names its house.
-SLOTS = ((1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (3, 3), (2, 3), (1, 3), (0, 3), (0, 2), (0, 1), (0, 0))
-PALE = colors.HexColor("#edf4ef")
-
-
-def chart_drawing(chart):
-    width = 111
-    lines = [simpleSplit(", ".join(c.bodies) or "Empty", "Helvetica", 9, width - 12) for c in chart.cells]
-    height = max(48, 24 + max(len(words) for words in lines) * 11)
-    drawing = Drawing(4 * width, 4 * height)
-    for (col, row), cell, words in zip(SLOTS, chart.cells, lines, strict=True):
-        x, y = col * width, (3 - row) * height
-        drawing.add(
-            Rect(
-                x,
-                y,
-                width,
-                height,
-                fillColor=PALE if cell.house == 1 else colors.white,
-                strokeColor=colors.HexColor("#729187"),
-                strokeWidth=0.65,
-            )
-        )
-        drawing.add(
-            String(
-                x + 6,
-                y + height - 13,
-                f"{cell.sign}  H{cell.house}",
-                fontName="Helvetica-Bold",
-                fontSize=10,
-                fillColor=INK,
-            )
-        )
-        for i, word in enumerate(words):
-            drawing.add(
-                String(x + 6, y + height - 27 - i * 11, word, fontName="Helvetica", fontSize=9, fillColor=INK)
-            )
-    drawing.add(
-        String(
-            2 * width,
-            2 * height + 4,
-            chart.code + "   " + chart.name,
-            textAnchor="middle",
-            fontName="Helvetica-Bold",
-            fontSize=13,
-            fillColor=INK,
-        )
-    )
-    drawing.add(
-        String(
-            2 * width,
-            2 * height - 13,
-            "Ascendant in " + chart.ascendant,
-            textAnchor="middle",
-            fontName="Helvetica",
-            fontSize=10,
-            fillColor=ACCENT,
-        )
-    )
-    return drawing
-
 
 def period_label(row):
     return f"{' / '.join((*row.parents, row.lord))} · {row.start.isoformat()} to {row.end.isoformat()}"
@@ -90,8 +31,9 @@ def timing_note(report):
     )
 
 
-def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
+def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None, charts: ReportCharts | None = None):
     buf = BytesIO()
+    charts = charts or report_charts(report)
     doc = SimpleDocTemplate(
         buf,
         pagesize=A4,
@@ -166,10 +108,18 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     findings = {f.key: f for f in report.findings}
     if not annex_only:
         line("Life overview", hero)
-        identity()
+        line(f"Analysis instant {report.as_of.isoformat()} · {report.mode}", small)
+        if charts.source_note:
+            line(charts.source_note, small)
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
+        for text in (ORIENTATION, SIGN_KEY, BODY_KEY):
+            line(text, small)
         for ch in report.draft.sections:
             line(ch.title, heading)
-            line(ch.introduction)
+            if ch.id == "work":
+                story.append(chart_row(charts.diagrams, ("D10",), alongside=[Paragraph(escape(ch.introduction), body)]))
+            else:
+                line(ch.introduction)
             for key in ch.fact_ids:
                 line(f"{key} · {facts[key].value}", small)
             for key in ch.finding_ids:
@@ -177,6 +127,8 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
                 line(f"{f.meaning} {f.limit} ({f.key})")
             if ch.omission:
                 line("Coverage · " + ch.omission, small)
+            if ch.id == "work":
+                line("Practical next step", small)
             line(ch.reflection)
         line("Life-course calendar", heading)
         line(timing_note(report), small)
@@ -199,9 +151,21 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
         story.append(PageBreak())
     line("Technical annex", hero)
     identity()
+    if report.kp is None:
+        line(ARCHIVED_KP_NOTE, small)
+    if charts.source_note:
+        line(charts.source_note, small)
+    if annex_only:
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
+        chart_key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]
+        story.append(chart_row(charts.diagrams, ("D10",), alongside=chart_key))
     line(f"{report.engine_version} · {report.backend} · {report.method_profile} · {report.precision}", small)
     line(f"{report.template} · {report.draft.schema_version} · validator {report.validator}", small)
     line("Rule pack " + report.rule_pack_hash, small)
+    story.extend(position_appendix(charts.positions, heading, small))
+    if report.kp is not None:
+        story.append(PageBreak())
+        story.extend(kp_appendix(report.kp, heading, small))
     line("Chapter evidence", heading)
     table(
         ("Fact", "Value", "Framework, method, audit and chart source"),
@@ -236,20 +200,20 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
             ],
             (89, 124, 124, 120),
         )
-    for d in report.diagrams:
+    for d in charts.diagrams:
         story.append(PageBreak())
-        line(f"{d.code} · {d.name}", hero)
+        line(f"{d.code} · {NAMES.get(d.code, d.name)}", hero)
         line(f"Whole Sign · {d.method} · {d.source} · SHODASHAVARGA", small)
         if d.sensitivity:
             line(d.sensitivity, small)
-        story.append(chart_drawing(d))
+        line(f"Ascendant in {d.ascendant}", small)
+        story.append(chart_drawing(d, caption=False))
+        if d.planet_markers is not None:
+            line(D1_MARKER_KEY, small)
         story.append(Spacer(1, 10))
         table(
             ("House", "Sign", "Occupants"),
-            [
-                (c.house, c.sign, ", ".join(c.bodies) or "Empty")
-                for c in sorted(d.cells, key=lambda c: c.house)
-            ],
+            [(r["House"], r["Sign"], r["Occupants"]) for r in house_rows(d)],
             (55, 116, 286),
         )
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

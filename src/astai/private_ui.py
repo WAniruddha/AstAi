@@ -81,11 +81,15 @@ def current_snapshot() -> ChartSnapshot:
     return project_snapshot(state["astai_chart"], instant, state.get("astai_coordinate_source", "caller_supplied"))
 
 
-def download_json(label: str, filename: str, payload: str) -> None:
+def inline_download(label: str, filename: str, content_type: str, payload: bytes) -> None:
     # Inline, session-delivered bytes avoid an unscoped server download URL.
-    encoded = base64.b64encode(payload.encode()).decode("ascii")
-    st.markdown(f'<a download="{filename}" href="data:application/json;base64,{encoded}">{label}</a>',
+    encoded = base64.b64encode(payload).decode("ascii")
+    st.markdown(f'<a download="{filename}" href="data:{content_type};base64,{encoded}">{label}</a>',
                 unsafe_allow_html=True)
+
+
+def download_json(label: str, filename: str, payload: str) -> None:
+    inline_download(label, filename, "application/json", payload.encode())
 
 
 def _load_saved(store: PrivateStore, owner: str, run: str) -> None:

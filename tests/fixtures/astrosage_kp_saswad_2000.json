@@ -1,0 +1,208 @@
+{
+  "reference": "AstroSage Saswad, printed 19 June 2026",
+  "source_file": "DOC-20260619-WA0001. (1).pdf",
+  "source_sha256": "a8f3e5170b4599326b44f75151e9ef4d5863dc9e82eaffbd6b1058570550a327",
+  "birth_page": 2,
+  "kp_page": 44,
+  "swiss_reference_files": [
+    "sepl_18.se1 · DE441 · SHA-256 9f057b316b1890a7f9340d0bf92db96edbab4939dbcc54762b62f6a70a059eb0",
+    "semo_18.se1 · DE441 · SHA-256 1ca07bd67c24374d77226180c20a4f9996cba013697894810518e7eb582ca4f7"
+  ],
+  "birth": {
+    "place_name": "Saswad",
+    "date_of_birth": "2000-08-27",
+    "time_of_birth": "13:37:00",
+    "latitude": 18.533333333333335,
+    "longitude": 74.0,
+    "timezone": "Asia/Kolkata",
+    "node_model": "mean",
+    "include_outer_planets": true
+  },
+  "printed_utc": "2000-08-27T08:07:00Z",
+  "printed_latitude": "18 : 32 : N",
+  "printed_longitude": "74 : 0 : E",
+  "printed_sidereal_time": "11:26:27",
+  "house_system": "Placidus",
+  "node_note": "The chart uses mean nodes for this comparison, as identified from the printed positions.",
+  "printed_ayanamsa": "K. P. New",
+  "printed_ayanamsa_dms": "023-46-32",
+  "columns": [
+    "degree",
+    "rash",
+    "nak",
+    "sub",
+    "ss"
+  ],
+  "cusps": {
+    "1": [
+      "231-06-46",
+      "MAR",
+      "MER",
+      "VEN",
+      "MER"
+    ],
+    "2": [
+      "261-12-42",
+      "JUP",
+      "VEN",
+      "JUP",
+      "VEN"
+    ],
+    "3": [
+      "293-35-41",
+      "SAT",
+      "MAR",
+      "MAR",
+      "JUP"
+    ],
+    "4": [
+      "327-05-49",
+      "SAT",
+      "JUP",
+      "VEN",
+      "MON"
+    ],
+    "5": [
+      "358-32-16",
+      "JUP",
+      "MER",
+      "SAT",
+      "KET"
+    ],
+    "6": [
+      "026-10-44",
+      "MAR",
+      "VEN",
+      "KET",
+      "MAR"
+    ],
+    "7": [
+      "051-06-46",
+      "VEN",
+      "MON",
+      "VEN",
+      "MAR"
+    ],
+    "8": [
+      "081-12-42",
+      "MER",
+      "JUP",
+      "JUP",
+      "SUN"
+    ],
+    "9": [
+      "113-35-41",
+      "MON",
+      "MER",
+      "MAR",
+      "JUP"
+    ],
+    "10": [
+      "147-05-49",
+      "SUN",
+      "SUN",
+      "SUN",
+      "MER"
+    ],
+    "11": [
+      "178-32-16",
+      "MER",
+      "MAR",
+      "SAT",
+      "KET"
+    ],
+    "12": [
+      "206-10-44",
+      "VEN",
+      "JUP",
+      "KET",
+      "RAH"
+    ]
+  },
+  "planets": {
+    "Sun": [
+      "130-35-38",
+      "SUN",
+      "KET",
+      "SAT",
+      "MON"
+    ],
+    "Moon": [
+      "101-40-06",
+      "MON",
+      "SAT",
+      "MON",
+      "MER"
+    ],
+    "Mars": [
+      "113-07-25",
+      "MON",
+      "MER",
+      "MON",
+      "VEN"
+    ],
+    "Mercury": [
+      "135-45-36",
+      "SUN",
+      "VEN",
+      "SUN",
+      "RAH"
+    ],
+    "Jupiter": [
+      "045-40-52",
+      "VEN",
+      "MON",
+      "SAT",
+      "SAT"
+    ],
+    "Venus": [
+      "151-33-55",
+      "MER",
+      "SUN",
+      "JUP",
+      "SAT"
+    ],
+    "Saturn": [
+      "036-58-44",
+      "VEN",
+      "SUN",
+      "MER",
+      "SAT"
+    ],
+    "Rahu": [
+      "088-37-00",
+      "MER",
+      "JUP",
+      "VEN",
+      "MER"
+    ],
+    "Ketu": [
+      "268-37-00",
+      "JUP",
+      "SUN",
+      "MAR",
+      "JUP"
+    ],
+    "Uranus": [
+      "294-31-37",
+      "SAT",
+      "MAR",
+      "RAH",
+      "JUP"
+    ],
+    "Neptune": [
+      "280-33-00",
+      "SAT",
+      "MON",
+      "MON",
+      "SAT"
+    ],
+    "Pluto": [
+      "226-19-01",
+      "MAR",
+      "SAT",
+      "JUP",
+      "MAR"
+    ]
+  }
+}

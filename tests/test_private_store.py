@@ -201,6 +201,60 @@ def test_saved_deadline_renewal_and_expiry_on_restart(tmp_path, snapshot):
     assert PrivateStore(tmp_path, clock=lambda: now[0]).list_runs(owner) == []
 
 
+def test_offline_restore_replays_erasure_and_expiry_before_reopening_survivor(tmp_path, snapshot, monkeypatch):
+    from contextlib import closing
+    from shutil import copy2
+    import sqlite3
+    import subprocess
+    import sys
+    import time
+
+    day = 86400
+    today = time.time()
+    clock = [today - 31 * day]
+    source = PrivateStore(tmp_path / "source", clock=lambda: clock[0])
+    expired, erased, kept = [new_owner_key() for _ in range(3)]
+
+    def save_report(owner):
+        run = source.save(owner, snapshot)
+        job = source.create_job(owner, run, SPEC)
+        report = source.complete(owner, source.claim(owner, job), BODY)
+        return run, report
+
+    expired_run, expired_report = save_report(expired)
+    clock[0] = today - 2 * day
+    erased_run, erased_report = save_report(erased)
+    kept_run, kept_report = save_report(kept)
+    expected = source.export_report(kept, kept_report)
+
+    # Take the quiescent content backup with all three reports still accessible.
+    assert source.export_report(expired, expired_report)
+    assert source.export_report(erased, erased_report)
+    restored_dir = tmp_path / "staged"
+    restored_dir.mkdir(mode=0o700)
+    copy2(source.db, restored_dir / source.db.name)
+    source.delete(erased, erased_run)
+    copy2(source.ledger, restored_dir / source.ledger.name)
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(restored_dir))
+    subprocess.run([sys.executable, "-m", "astai.private_store"], check=True)
+    # Inspect the operator's cleaned database before another store open can run cleanup.
+    backup_uri = (restored_dir / source.db.name).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(backup_uri, uri=True)) as db:
+        assert db.execute("SELECT id FROM runs").fetchall() == [(kept_run,)]
+        assert db.execute("SELECT id FROM reports").fetchall() == [(kept_report,)]
+    restored = PrivateStore(restored_dir, clock=lambda: clock[0])
+    for owner, run, report in ((expired, expired_run, expired_report), (erased, erased_run, erased_report)):
+        assert restored.list_runs(owner) == []
+        with pytest.raises(LookupError):
+            restored.load(owner, run)
+        with pytest.raises(LookupError):
+            restored.export_report(owner, report)
+    assert [r.id for r in restored.list_runs(kept)] == [kept_run]
+    assert restored.load(kept, kept_run).model_dump_json() == snapshot.model_dump_json()
+    assert restored.export_report(kept, kept_report) == expected
+
+
 def test_config_override_and_unknown_or_inconsistent_settings(tmp_path, monkeypatch):
     from pydantic import ValidationError
     path = tmp_path / "local.toml"

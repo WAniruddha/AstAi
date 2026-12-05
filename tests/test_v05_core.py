@@ -145,6 +145,29 @@ def test_vimshottari_partial_birth_covers_full_120_year_horizon_and_repeats_star
     assert result.mahadashas[-1].end >= result.coverage_end
 
 
+def test_deep_birth_periods_match_independent_fractional_year_reference():
+    # UTC reference from the K2 weights, worked in rational days in docs/DASHA_METHODS.md.
+    birth = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    moon = _planet("Moon", 5.0, nak_index=0, lord="Ketu")
+    result = calculate_vimshottari(birth, [moon], year_days=365.25)
+    expected = [
+        ("MD", "Ketu", "1997-05-17T05:15:00Z", "2004-05-16T23:15:00Z"),
+        ("AD", "Mars", "1999-11-19T09:18:00Z", "2000-04-16T12:45:00Z"),
+        ("PD", "Jupiter", "1999-12-20T11:01:07.500Z", "2000-01-09T08:16:43.500Z"),
+        ("SD", "Venus", "1999-12-30T05:40:17.700Z", "2000-01-02T13:12:53.700Z"),
+        ("PRANA", "Jupiter", "1999-12-31T22:06:22Z", "2000-01-01T08:42:42.800Z"),
+    ]
+    for row, (level, lord, start, end) in zip(result.birth_timing_path, expected, strict=True):
+        assert (row.level, row.lord) == (level, lord)
+        assert row.start == datetime.fromisoformat(start)
+        assert row.end == datetime.fromisoformat(end)
+    for rows, (_, lord, start, end) in zip(
+        (result.mahadashas, result.antardashas, result.pratyantardashas), expected[:3], strict=True
+    ):
+        assert (rows[0].lord, rows[0].start, rows[0].end) == (lord, birth, datetime.fromisoformat(end))
+        assert rows[0].theoretical_start == datetime.fromisoformat(start)
+
+
 def test_vimshottari_ad_and_pd_close_exactly_to_parent_boundaries():
     birth = datetime(2000, 1, 1, tzinfo=timezone.utc)
     moon = _planet("Moon", 0.0, nak_index=0, lord="Ketu")

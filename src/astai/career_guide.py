@@ -3,17 +3,18 @@ import asyncio
 from dataclasses import replace
 from datetime import datetime, timezone
 from hashlib import sha256
-import json
 from time import monotonic
 from uuid import UUID, uuid4
 
 from astai.career_ledger import build_career_packet
-from astai.evidence import ChartSnapshot
+from astai.kp import kp_tables
+from astai.chart_explorer import CAREER_CHARTS, diagrams, verified_natal_positions
+from astai.evidence import ChartSnapshot, KP_SIGNIFICATORS_LIMIT
 from astai.guide_provider import Provider, write
 from astai.storage_config import MAX_GUIDE_USD
 from astai.guide_writer import (
     INSTRUCTION, PROMPT_VERSION, TEMPLATE, ReportRevision, RuleLine, Usage,
-    deterministic_draft, evidence_line, outline, period_keys, validate_draft,
+    career_chart_trace, deterministic_draft, evidence_line, outline, period_keys, validate_draft,
 )
 from astai.private_store import JobSpec, PrivateStore, ReportBody
 
@@ -55,11 +56,15 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
             predicate=r.predicate, variant=f"{r.variant_status} · {r.variant}",
             review_record=f"{finding.approval.reviewer} · {finding.approval.record}"))
     meta = snapshot.chart.metadata
+    positions = verified_natal_positions(snapshot.chart)
     uncertainty = snapshot.chart.input.birth_time_uncertainty_seconds
     precision = "Unspecified birth-time uncertainty" if uncertainty is None else f"Birth-time uncertainty ±{uncertainty:g} seconds"
     timing_audited = any(a.code == "VIMSHOTTARI" and a.status not in ("WARNING", "NOT_COMPUTED")
                          for a in snapshot.chart.audit)
     omissions = dict(packet.omissions)
+    if "kp.sub_lords" in omissions:
+        del omissions["kp.sub_lords"]
+        omissions["kp.significators"] = KP_SIGNIFICATORS_LIMIT
     if not period_keys(snapshot):
         omissions.setdefault("vimshottari.MD_AD_PD", "Complete confirmed period chain unavailable at the chosen instant.")
     return ReportRevision(revision_id=uuid4().hex, chart_id=snapshot.chart_id, snapshot_id=snapshot.snapshot_id,
@@ -72,20 +77,15 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
         writer_model=provider.model if mode == "provider" else TEMPLATE,
         mode=mode, elapsed_ms=round(1000*(monotonic()-started)), usage=usage,
         confidence=packet.verdict.confidence, direction=packet.verdict.direction, rationale=packet.verdict.rationale,
-        draft=draft, evidence=tuple(evidence), rules=tuple(rules), coverage=tuple(
+        draft=draft, evidence=tuple(evidence), rules=tuple(rules),
+        chart_trace=career_chart_trace(packet.facts), counted_techniques=len(packet.verdict.votes),
+        kp=kp_tables(snapshot.chart), natal_positions=positions, diagrams=diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions), coverage=tuple(
             f"{r.rule_id} r{r.revision} · {r.review_status} · {r.state} · {', '.join(r.fact_ids)}" for r in packet.coverage),
         omissions=tuple(f"{key} · {value}" for key, value in sorted(omissions.items())))
 
 
 def read_saved(store: PrivateStore, owner: str, run: str, report: str) -> ReportRevision:
-    data = json.loads(store.export_report(owner, report, run))
-    if data["versions"]["kind"] != KIND:
-        raise LookupError("Career guide unavailable")
-    revision = ReportRevision.model_validate(data["body"]["sections"]["guide"])
-    if (revision.snapshot_id, revision.chart_id, revision.revision_id) != (
-            data["snapshot_id"], data["chart_id"], data["report_id"]):
-        raise ValueError("Career revision identity conflict")
-    return revision
+    return ReportRevision.model_validate(store.report_section(owner, run, report, KIND, "guide"))
 
 
 def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, generation_id: UUID | None = None,
@@ -100,7 +100,7 @@ def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, gene
         authoritative = generate(snapshot, provider=Provider())
         validate_draft(session_revision.draft, outline(pack, snapshot))
         for key in ("chart_id", "as_of", "rule_pack_hash", "evidence", "rules", "coverage", "omissions",
-                    "confidence", "direction", "rationale", "precision", "method_profile", "engine_version",
+                    "confidence", "direction", "rationale", "diagrams", "natal_positions", "kp", "chart_trace", "counted_techniques", "precision", "method_profile", "engine_version",
                     "backend", "period_year_days", "period_coverage_end", "template", "prompt", "prompt_hash"):
             if getattr(session_revision, key) != getattr(authoritative, key):
                 raise ValueError("Session guide evidence differs from the saved calculation")

@@ -28,6 +28,10 @@ Branch `feat/life-report-explorer` starts at accepted F4 `95c71c9`. The offline 
 
 F5 passed desktop acceptance and fast-forwarded to `main` at `269478f`. F6 starts there on `feat/confirmed-pdf-intake`. The local importer proposes editable natal fields with page and cell provenance. Confirmation goes through the ordinary chart and report path. The handoff includes a fictional upload and the expected results for correction, calculation and cancellation. [PDF walkthrough and limits](../PDF_INTAKE.md)
 
+## F7 handoff · private pilot verification
+
+F6 passed desktop acceptance and merged at `cc34d4a`. On `release/career-pilot`, a clean Python 3.11 install, both browser journeys, PDF reconciliation, erasure during generation and staged recovery passed. The offline pilot is conditional on the human domain and reader gates. The release handoff records the tested commits, remaining owners, replay commands and pass criteria. [Private pilot verification](../PRIVATE_PILOT.md)
+
 ## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.

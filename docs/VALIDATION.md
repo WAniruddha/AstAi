@@ -109,7 +109,7 @@ Not yet certified:
 
 - Ashtakavarga,
 - Shadbala / Bhava Bala,
-- KP subdivisions and significator logic,
+- KP significators and event timing. The later KP worksheet is benchmarked separately against page 44 of the Saswad report ([comparison](ASTROSAGE_COMPATIBILITY.md)),
 - Jaimini / Arudha,
 - Upagrahas.
 

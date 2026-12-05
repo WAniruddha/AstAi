@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import os
+from pathlib import Path
 from datetime import datetime, time, timedelta, timezone
 from threading import RLock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -9,11 +11,10 @@ import swisseph as swe
 
 from astai.engine.constants import (
     NAKSHATRAS,
-    NAKSHATRA_SPAN,
-    PADA_SPAN,
     SIGNS,
     VIMSHOTTARI_LORDS,
 )
+from astai.engine.nakshatra import nakshatra_pada, zodiac_longitude
 from astai.models import (
     AngularPoint,
     BirthData,
@@ -69,11 +70,9 @@ def _dms(degrees_within_sign: float) -> DMS:
 def zodiac_point(longitude: float) -> ZodiacPoint:
     """Map a sidereal longitude to sign, Nakshatra, Pada and star lord."""
 
-    longitude %= 360.0
+    longitude = zodiac_longitude(longitude)
     sign_index = min(int(longitude // 30.0), 11)
-    nakshatra_index = min(int(longitude // NAKSHATRA_SPAN), 26)
-    offset = longitude - nakshatra_index * NAKSHATRA_SPAN
-    pada = min(int(offset // PADA_SPAN) + 1, 4)
+    nakshatra_index, pada = nakshatra_pada(longitude)
 
     return ZodiacPoint(
         longitude_sidereal=longitude,
@@ -151,10 +150,26 @@ def _backend_from_flags(retflags: int) -> str:
 
 
 def _configure_ephemeris() -> None:
-    ephemeris_path = os.getenv("ASTAI_EPHE_PATH")
-    if ephemeris_path:
-        swe.set_ephe_path(ephemeris_path)
+    # Reset the library search path on each request, including after a file-backed run.
+    swe.set_ephe_path(os.getenv("ASTAI_EPHE_PATH") or "")
     swe.set_sid_mode(swe.SIDM_LAHIRI, 0.0, 0.0)
+
+
+def _swiss_file_identities() -> tuple[str, ...]:
+    """Record the planetary and lunar files the library actually opened, without local paths."""
+    result = []
+    for file_number in (0, 1):
+        filename, _, _, de_number = swe.get_current_file_data(file_number)
+        if not filename:
+            return ()
+        path = Path(filename)
+        try:
+            with path.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
+        except OSError:
+            return ()
+        result.append(f"{path.name} · DE{de_number} · SHA-256 {digest}")
+    return tuple(result)
 
 
 def _calc_body(
@@ -259,13 +274,15 @@ def _build_house_cusps(
     longitude: float,
     house_system: bytes,
 ) -> list[HouseCusp]:
-    raw_cusps, _ = swe.houses_ex(
-        jd_ut,
-        latitude,
-        longitude,
-        house_system,
-        swe.FLG_SIDEREAL,
-    )
+    try:
+        raw_cusps, *_ = swe.houses_ex2(jd_ut, latitude, longitude, house_system, swe.FLG_SIDEREAL)
+    except swe.Error as exc:
+        if house_system == b"P" and str(exc).endswith((
+            "within polar circle, switched to Porphyry",
+            "very close to polar circle, switched to Porphyry",
+        )):
+            raise ValueError("Swiss Ephemeris cannot calculate Placidus house cusps at this latitude.") from exc
+        raise
 
     cusps: list[HouseCusp] = []
     for house_number, cusp_longitude in enumerate(raw_cusps, start=1):
@@ -409,12 +426,14 @@ def calculate_astronomy(data: BirthData) -> dict:
                 f"{sorted(physical_backends)}"
             )
 
+        backend = next(iter(physical_backends))
         return {
             "local_dt": local_dt,
             "utc_dt": utc_dt,
             "jd_ut": jd_ut,
             "ayanamsa_degrees": ayanamsa_value,
-            "actual_backend": next(iter(physical_backends)),
+            "actual_backend": backend,
+            "ephemeris_files": _swiss_file_identities() if backend == "swiss" else (),
             "ascendant": ascendant,
             "midheaven": midheaven,
             "planets": planets,

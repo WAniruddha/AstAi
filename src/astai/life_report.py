@@ -17,15 +17,18 @@ from astai.chart_explorer import (
     diagrams,
     period_gaps,
     period_rows,
+    verified_natal_positions,
 )
+from astai.kp import KPTables, kp_tables
 from astai.evidence import ChartSnapshot, PlacementEvidence, whole_sign_house_fact
-from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, validate_sections
+from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, planet_in_sentence, validate_sections
 from astai.private_store import JobSpec, PrivateStore, ReportBody
+from astai.presentation import NatalPosition
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
-TEMPLATE = "life-overview.en.v1"
+TEMPLATE = "life-overview.en.v1.4"
 
 
 class LifeChapter(Frozen):
@@ -91,6 +94,8 @@ class LifeRevision(Frozen):
     timeline: tuple[PeriodRow, ...]
     subperiods: tuple[PeriodRow, ...]
     diagrams: tuple[ChartDiagram, ...]
+    natal_positions: tuple[NatalPosition, ...] = ()
+    kp: KPTables | None = None
     omissions: tuple[str, ...]
     period_omissions: tuple[str, ...] = ()
 
@@ -205,11 +210,21 @@ def chart_chapters(snapshot):
             if details_missing:
                 detail = f"House-lord placement unavailable in {', '.join(details_missing)}."
                 omission = f"{omission} {detail}" if omission else detail
+        introduction = rule.introduction
+        if rule.domain == "work":
+            if key in fact_ids:
+                label = planet_in_sentence(fact.value.lord)
+                introduction += f" Your tenth house is in {house.sign}. Its ruler is {label}."
+                career_ref = f"D10.{fact.value.lord}.placement"
+                if career_ref in fact_ids:
+                    introduction += f" In the career chart (D10), {label} is in {evidence[career_ref].value}"
+            if not finding_ids:
+                introduction += " This chapter has no reviewed finding that supports a change of role. Keep that decision open."
         sections.append(
             LifeChapter(
                 id=rule.domain,
                 title=rule.title,
-                introduction=rule.introduction,
+                introduction=introduction,
                 reflection=rule.reflection,
                 fact_ids=tuple(fact_ids),
                 finding_ids=finding_ids,
@@ -220,10 +235,10 @@ def chart_chapters(snapshot):
     evidence.update({k: evidence_line(k, snapshot.facts[k]) for k in active})
     summary = (
         f"The chart supplies {available_houses} of eight Whole Sign house records for this overview. "
-        "You can pair identity with close relationships, learning with work, "
-        "and everyday routines with the resources that sustain them. The period calendar gives dated places "
-        "to revisit those questions across a lifetime."
+        "Use D1 to locate a house and D9 to compare a planet’s sign in the ninth division."
     )
+    if active:
+        summary += " The calendar shows the calculated periods for the selected date."
     if "D1.H1" in evidence and "D1.H10" in evidence:
         summary += f" The first house opens in {houses[1][1].sign} and the tenth in {houses[10][1].sign}."
     if findings:
@@ -293,6 +308,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
     subs = tuple(child for md in majors for child in period_rows(chart, "AD", md))
     meta = chart.metadata
     birth = datetime.fromisoformat(meta.utc_datetime).astimezone(ZoneInfo(chart.input.timezone))
+    has_running_path = "vimshottari.MD" in sections[0].fact_ids
     instants = [
         (
             "At birth",
@@ -302,7 +318,8 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         (
             "Selected analysis instant",
             snapshot.as_of,
-            "Use the running path in the overview to locate this reading within the major period.",
+            "Use the running path in the overview to locate this reading within the major period."
+            if has_running_path else "A complete period sequence is unavailable for this date.",
         ),
     ]
     prompts = {
@@ -330,11 +347,12 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
             else None
         )
         checkpoints.append(LifeCheckpoint(title=label, instant=instant, period=md, reflection=prompt))
-    available = diagrams(chart, snapshot.omissions)
+    positions = verified_natal_positions(chart)
+    available = diagrams(chart, snapshot.omissions, positions=positions)
     period_omissions = []
     if not majors:
         period_omissions.append("No audited major-period timeline is available.")
-    if not any(k.startswith("vimshottari.") for k in sections[0].fact_ids):
+    if not has_running_path:
         period_omissions.append("A complete running MD/AD/PD chain is unavailable at the analysis instant.")
     if horizon and majors:
         for start, end in period_gaps(majors, birth, horizon):
@@ -375,25 +393,15 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         timeline=majors,
         subperiods=subs,
         diagrams=available,
+        natal_positions=positions,
+        kp=kp_tables(chart),
         omissions=tuple(omissions),
         period_omissions=tuple(period_omissions),
     )
 
 
 def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -> LifeRevision:
-    import json
-
-    data = json.loads(store.export_report(owner, report_id, run))
-    if data["versions"]["kind"] != KIND:
-        raise LookupError("Life overview unavailable")
-    report = LifeRevision.model_validate(data["body"]["sections"]["life"])
-    if (report.revision_id, report.chart_id, report.snapshot_id) != (
-        report_id,
-        data["chart_id"],
-        data["snapshot_id"],
-    ):
-        raise ValueError("Life revision identity conflict")
-    return report
+    return LifeRevision.model_validate(store.report_section(owner, run, report_id, KIND, "life"))
 
 
 def saved_life(

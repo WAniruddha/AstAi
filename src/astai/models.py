@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 EphemerisPolicy = Literal["strict_swiss", "allow_moshier"]
 NodeModel = Literal["mean", "true"]
@@ -14,6 +14,10 @@ AuditStatus = Literal[
     "COMPUTED", "UNIT_TESTED", "REFERENCE_MATCHED", "CROSS_VERIFIED",
     "DERIVED", "METHODOLOGY_DEPENDENT", "WARNING", "NOT_COMPUTED",
 ]
+
+
+class Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class BirthData(BaseModel):

@@ -6,6 +6,7 @@ import json
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from astai.engine.constants import DIGNITY_SIGNS
 
 Direction = Literal["+", "-", "0"]
 Family = Literal["dignity/state", "distance axis", "aspect geometry", "nakshatra chain",
@@ -15,13 +16,6 @@ Tier = Literal["T1", "T2", "T3"]
 Predicate = Literal["lord_in_tenth", "exaltation", "debilitation", "same_sign",
                     "lord_link", "sav_band"]
 SOURCE = "Kundali Master Prompt V3.1 (repository edition 261115)"
-# E.5 / K3: sign-based only in D10. Nodes and supplementary bodies are outside K3.
-DIGNITY_SIGNS = {
-    "Sun": ("Aries", "Libra"), "Moon": ("Taurus", "Scorpio"),
-    "Mars": ("Capricorn", "Cancer"), "Mercury": ("Virgo", "Pisces"),
-    "Jupiter": ("Cancer", "Capricorn"), "Venus": ("Pisces", "Virgo"),
-    "Saturn": ("Libra", "Aries"),
-}
 METHOD_REVISION = "career-ledger.v1"
 
 
