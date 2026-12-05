@@ -5,7 +5,7 @@ The offline guide and its PDF exports run on the accepted F3 integration commit 
 ## Try one revision
 
 1. Open the AstAI visual test shortcut or start `streamlit run streamlit_app.py`. Enter fictional birth details and calculate. Choose **Career guide** and **Generate career guide**. The default writer runs locally.
-2. Read **Vocational synthesis** and follow a fact link. For example, D1.H10 identifies the sign, its lord and occupants. The annex gives the framework, method, audit gate and JSON pointers relative to the snapshot's chart. The evidence preview's draft and T3 checkboxes have no effect on this guide.
+2. Read **Should I change roles?** beside the D10 career chart. Find the same planet in the D1 birth chart and D9 above it. Each North Indian diamond fixes house 1 at the top. Count houses anticlockwise. Numerals identify signs. Follow the D1.H10 link for the tenth house, its ruler and occupants. The annex supplies all twelve house rows, calculation methods and source pointers.
 3. Check the three active periods against **Career evidence** at the displayed analysis instant. An instant belongs to a period from its start up to its exclusive end. When an audited chain is unavailable, all three dates are withheld. Return to the guide after changing the instant and generate a revision for that instant.
 4. Look for the tradeoffs and try the work samples. A coordinator can test a handoff by asking someone to act on it. An analyst can test a brief by asking which decision it informs. In the released catalogue the two options are unranked.
 5. Select **Prepare PDF downloads**. The first link delivers the guide with its annex. The second delivers just the annex. Compare the revision ID, analysis instant, periods and evidence in both. The privately delivered files open offline.
@@ -13,7 +13,9 @@ The offline guide and its PDF exports run on the accepted F3 integration commit 
 
 ### Downloadable worked example
 
-Both files below come from one fictional chart, the production approval registry and the offline writer. They share revision `cddd9f513e0149ed9c60bcc5cd48a4b9`. The synthesis shows zero matched findings. The annex records 11 facts, eleven withheld rules and 13 omissions. D1 H10 is Gemini, ruled by Mercury and occupied by the Sun. Mercury is in Cancer in D1 and D9, and Pisces in D10. At 2026-12-01 00:00 UTC the running MD/AD/PD path is Sun, Rahu, Venus. Each date is copied from its calculated local-offset interval. [Guide with evidence links](examples/career-guide.pdf) · [Technical annex](examples/career-annex.pdf)
+The fictional Pune example uses the offline writer and the production approval register. Its natal tenth house is in Leo. Follow its ruler, the Sun, from Aquarius in D1 house 4 to Aquarius in D9 house 8 and Cancer in D10 house 1. At 1 December 2026, 00:00 UTC, the calculated major period, subperiod and sub-subperiod are Sun, Rahu and Jupiter. The opening explains why the role decision is open and gives the reader a question to ask each hiring manager. [Career guide](examples/career-guide.pdf) · [Technical annex](examples/career-annex.pdf)
+
+Zero independently counted techniques gives “Insufficient reviewed evidence for a career direction.” A genuine conflict between reviewed indicators is labelled “Mixed indications.” The review worksheet shows the proposed readings and actions for agreement, tension and insufficient evidence alongside what the pilot currently releases. The structured calculation, evidence references, methods and rule decisions remain available for future retrieval. [Worked cases](examples/chart-first-review.txt)
 
 The 14-page S0–S4 reference informed the audit sequence, with method and configuration, calculated values, period boundaries and explicit omissions. The narrative, typography, pagination and examples are original. No reference subject's birth details or text are used in generation or CI.
 

@@ -6,9 +6,10 @@ from uuid import NAMESPACE_URL, uuid5
 import streamlit as st
 
 from astai.career_guide import KIND, JobPending, generate, read_saved, saved_guide
+from astai.chart_ui import show_report_charts
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider
-from astai.guide_writer import TITLES, displayed_facts, period_convention
+from astai.guide_writer import TITLES, displayed_facts, period_convention, reading_label
 from astai.private_store import ExpiredJob
 from astai.private_ui import _local_store, widget_key
 
@@ -16,23 +17,31 @@ from astai.private_ui import _local_store, widget_key
 def _render(report, saved_at):
     st.caption(f"Revision {report.revision_id} · generated {report.created_at.isoformat()} · "
                f"{report.mode} · {report.backend} · calculation {report.chart_id[:12]} · snapshot {report.snapshot_id[:12]}")
-    st.write(f"Traditional reading · {report.direction} direction · {report.confidence} confidence")
-    st.caption(report.rationale)
+    st.write(reading_label(report))
+    show_report_charts(report.diagrams, ("D1", "D9"))
     if report.mode == "offline fallback":
         st.info("The deterministic writer completed this guide after the provider was unavailable or its draft failed validation.")
     facts = {row.key: row for row in report.evidence}
     for section in report.draft.sections:
         st.subheader(TITLES[section.id])
         st.write(section.interpretation)
-        for fact in displayed_facts(section, facts):
-            st.write(f"{fact.key} · {fact.value}")
+        if section.id == "synthesis":
+            show_report_charts(report.diagrams, ("D10",))
+            if report.chart_trace:
+                st.write(report.chart_trace)
+        if section.id != "synthesis" or not report.chart_trace:
+            for fact in displayed_facts(section, facts):
+                st.write(f"{fact.key} · {fact.value}")
         st.caption(section.limitation)
         if section.experiment:
+            if section.id == "synthesis":
+                st.markdown("**Practical next step**")
             st.write(section.experiment)
         refs = section.finding_ids + section.fact_ids
         if refs:
             st.markdown(" · ".join(f"[{k}](#guide-{k.replace('.', '-').lower()})" for k in refs))
     st.subheader("Technical annex")
+    st.caption(report.rationale)
     st.caption(f"Chart saved {saved_at.isoformat()}" if saved_at else "Session chart at generation")
     st.caption(period_convention(report))
     st.caption(f"{report.method_profile} · {report.precision}")

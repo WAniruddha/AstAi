@@ -4,7 +4,13 @@
 
 F6 passed the owner's desktop check and fast-forwarded to `main` at `cc34d4a`. The F7 branch is `release/career-pilot`. The application tested is that accepted F6 code. Commit `9b9bb83` adds the two recovery rehearsals, `cd9c9e8` adds the strict-ephemeris endpoint check and `66a7b3c` adds the independent deep-period reference and checks the restored database before it is reopened. F6 visual acceptance covers the import interaction.
 
-## What needs a human
+## December reader revision
+
+The revised downloads start from the same F7 calculation at `4962688`. Both reports open with the D1 and D9 North Indian charts. In the Pune example, the career question and D10 are on page 1 of the career guide. The work chapter and D10 are on page 2 of the life overview. The PDFs are reader deliverables. The saved snapshot, house tables, source pointers and rule records support audit and future retrieval. [Career guide](examples/career-guide.pdf) · [Life overview](examples/life-overview.pdf)
+
+For this round, read those two pages and describe the chart observation, one practical action and the decision to keep open. An astrologer can then examine the three career cases and the work chapter’s matching case and counterexample. Each case identifies its proposed rule, evidence, source and limit. Record a named decision for the exact rule revision before promoting a reading. [Review worksheet](examples/chart-first-review.txt)
+
+## Original F7 human evaluation
 
 1. **Product reader.** Open each of the 60 coded guides in `blind/`. In a private copy of the ratings sheet, record the code and reviewer, then score clarity, specificity, practical value and handling of uncertainty from 1 to 5. Use 1 for unusable, 3 for usable with revision and 5 for clear and usable as written. Give a concrete reason and record any critical error. Separately read the ordinary pilot career and life PDFs with the review gates in effect and record whether the omissions and practical exercises are understandable.
 2. **Domain reviewer.** Independently read the same coded guides. For each code check the cited facts and source, the placement/house method and any counterevidence. Record scores, written reasons and critical errors. For each proposed production rule, compare its stated predicate, finding and limit with its source, one positive case and one counterexample. Record approve, revise or withhold against its ID, revision and digest with reviewer and decision reference. The four approvals used to exercise the writer comparison exist only in its test process. [Career source inventory and cases](CAREER_LEDGER.md) · [Life rules and worked cases](LIFE_OVERVIEW.md)

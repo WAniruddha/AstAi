@@ -1,6 +1,6 @@
 # AstAi
 
-The offline private pilot has completed end-to-end engineering verification. The handoff includes the evidence, human review sheets workflow and restore instructions. [F7 private pilot verification](docs/PRIVATE_PILOT.md)
+The local private pilot now opens both reader reports with North Indian D1 and D9 charts and places D10 beside the work reading. The first reader review covers one career decision and the life report’s work chapter. [Career guide](docs/examples/career-guide.pdf) · [Life overview](docs/examples/life-overview.pdf) · [Review steps and pilot status](docs/PRIVATE_PILOT.md)
 
 For the local pilot's save, reopen, export and deletion workflow, see [Private report store](docs/PRIVATE_STORE.md).
 

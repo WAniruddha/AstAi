@@ -51,8 +51,8 @@ def test_offline_real_catalogue_and_rendered_annex():
     assert "no approved finding" in r.draft.sections[0].interpretation.lower()
     pdf, guide = pdf_pages(report_pdf(r))
     _, annex = pdf_pages(report_pdf(r, annex_only=True))
-    assert "Vocational synthesis" in guide and "Technical annex" in guide
-    assert "Vocational synthesis" not in annex and "Rule coverage" in annex
+    assert "Should I change roles?" in guide and "Technical annex" in guide
+    assert "Should I change roles?" not in annex and "Rule coverage" in annex
     for text in [guide, annex]:
         assert r.revision_id in text and r.as_of.isoformat() in text
         for row in r.evidence:

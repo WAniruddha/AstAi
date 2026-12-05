@@ -5,8 +5,10 @@ from datetime import datetime, timezone
 
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
-from astai.guide_writer import Frozen
-from astai.models import ChartResponse, DashaPeriod
+from astai.models import ChartResponse, DashaPeriod, Frozen
+
+
+CAREER_CHARTS = ("D1", "D9", "D10")
 
 
 def audited(chart, code):
@@ -58,9 +60,11 @@ def available_vargas(chart: ChartResponse, omissions=()):
     return available
 
 
-def diagrams(chart: ChartResponse, omissions=()) -> tuple[ChartDiagram, ...]:
+def diagrams(chart: ChartResponse, omissions=(), *, codes=None) -> tuple[ChartDiagram, ...]:
     result = []
     for index, v in available_vargas(chart, omissions).values():
+        if codes is not None and v.varga not in codes:
+            continue
         cells = tuple(
             SignCell(
                 sign=sign,

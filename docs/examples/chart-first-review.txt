@@ -1,0 +1,126 @@
+AstAI chart-first review
+
+Use the career and life PDFs beside this sheet. All examples are fictional.
+Start with their first page. Read house 1 at the top centre and follow the houses
+  anticlockwise. In the Pune example, locate the Sun in D1 house 4, D9 house 8 and D10 house
+  1. Check each against the house tables. Open Work and contribution in the life report.
+
+Astrologer review
+
+The cases below come from the draft-review ledger. The reader PDFs use the production
+  approval registry. Check the indicated source and counterevidence. For each proposed rule,
+  record approve, revise or withhold, a reason, your name and the decision reference for its
+  exact revision and digest in the rule decision sheet.
+
+Fictional 089 · Agreement
+The tenth house in your birth chart is in Cancer. Its ruler is the Moon. In the birth chart
+  (D1), the Moon is in Cancer, house 10. In the Navamsha (D9), the Moon is in Virgo, house
+  4. In the career chart (D10), the Moon is in Taurus, house 11.
+Draft method  2 supporting, 0 straining and 0 mixed independent techniques. Q = 0 + 0/2 = 0.
+Current reader assessment  Insufficient reviewed evidence for a career direction
+For review only · opening with the proposed rules  The balance of reviewed indicators points
+  to support in this traditional reading of your work. An occupational choice still needs
+  evidence about the actual job. The natal tenth lord occupies its own house. The natal
+  tenth lord occupies its D10 exaltation sign.
+For review only · next step  Try owning one small assignment through delivery. Agree on a
+  result in advance and ask the recipient what they could do with it.
+career.natal.direct r1 · 2292689d0ef080fbe7f12d56ae0f0221cbb9b2fe71c81da950069dc12e8acc7b
+Proposed reading  The natal tenth lord occupies its own house.
+Source  Kundali Master Prompt V3.1 (repository edition 261115) · §§6.3, 17.1, 17.4 ·
+  house-to-lord distance, inclusive
+Chart evidence  D1.H10, D1.Moon.placement
+Limit  Direct vocational emphasis only. The support direction is a pilot reading of this
+  axis.
+Counterevidence to check  A strained D10 dignity can qualify the natal indication.
+career.d10.exalted r1 · 603849920a924d71359cab31e5b3d101a0a6e7b157bde4c92616fb8f17c34cb6
+Proposed reading  The natal tenth lord occupies its D10 exaltation sign.
+Source  Kundali Master Prompt V3.1 (repository edition 261115) · §6.3 dignity shift, E.5, K3
+  exaltation-sign column
+Chart evidence  D1.H10, D10.Moon.placement
+Limit  A traditional supporting placement. It cannot establish advancement or a date.
+Counterevidence to check  The natal house and D9 can give a different reading.
+Question  Do the two indications independently support this limited reading? What stronger
+  claim would exceed the evidence?
+Reviewer / decision / reason / reference
+
+Fictional 383 · Tension
+The tenth house in your birth chart is in Taurus. Its ruler is Venus. In the birth chart
+  (D1), Venus is in Sagittarius, house 5. In the Navamsha (D9), Venus is in Sagittarius,
+  house 3. In the career chart (D10), Venus is in Virgo, house 7.
+Draft method  1 supporting, 1 straining and 0 mixed independent techniques. Q = 1 + 0/2 = 1.
+  The directional counts tie.
+Current reader assessment  Insufficient reviewed evidence for a career direction
+For review only · opening with the proposed rules  The reviewed indicators give no clear
+  direction. Read the competing evidence together before drawing a conclusion about work.
+  The natal tenth lord occupies its D10 debilitation sign. The natal tenth lord repeats its
+  D1 sign in D9.
+For review only · next step  Pause a firm career conclusion. Try the same task with a clear
+  decision owner and with shared responsibility. Record which difficulty changes.
+career.d10.debilitated r1 · 5e954fdaa42905371fe69c9ebb6970296f7f5656e42e212b471c7929a4101603
+Proposed reading  The natal tenth lord occupies its D10 debilitation sign.
+Source  Kundali Master Prompt V3.1 (repository edition 261115) · §6.3 dignity shift, E.5, K3
+  debilitation-sign column
+Chart evidence  D1.H10, D10.Venus.placement
+Limit  A strain in this one placement. Cancellation conditions are unevaluated.
+Counterevidence to check  D9 repetition or an independently verified cancellation can temper
+  this reading.
+career.d9.repetition r1 · 982e1a27cc44df254d95970ba5d0572c8c4bcdd72ef52e7eafda43aa32db6b3c
+Proposed reading  The natal tenth lord repeats its D1 sign in D9.
+Source  Kundali Master Prompt V3.1 (repository edition 261115) · E.5 VG row, §§5.3(2), 6.3,
+  18.1 varga test
+Chart evidence  D1.H10, D1.Venus.placement, D9.Venus.placement
+Limit  Continuity of the natal indication. Repetition alone cannot establish a favorable
+  career.
+Counterevidence to check  A difficult D10 placement can coexist with sign repetition.
+Question  Which chart supports continuity, which introduces strain, and what conclusion
+  should wait?
+Reviewer / decision / reason / reference
+
+Fictional 002 · Insufficient
+The tenth house in your birth chart is in Virgo. Its ruler is Mercury. In the birth chart
+  (D1), Mercury is in Capricorn, house 2. In the Navamsha (D9), Mercury is in Virgo, house
+  11. In the career chart (D10), Mercury is in Gemini, house 11.
+Draft method  0 supporting, 0 straining and 0 mixed independent techniques. Q = 0 + 0/2 = 0.
+  Insufficient countable evidence.
+Current reader assessment  Insufficient reviewed evidence for a career direction
+For review only · opening with the proposed rules  Keep the choice of job and the timing of
+  a move open. There is no approved finding in this chart that supports a particular role or
+  date.
+For review only · next step  If you are comparing offers, ask each manager which decision
+  you would own in the first 90 days. Use their answers to compare the work.
+Question  Can you identify which evidence is missing before anyone recommends a role or a
+  date?
+Reviewer / decision / reason / reference
+
+Life overview · Work and contribution
+Proposed predicate  Saturn occupies natal Whole Sign house 10.
+Proposed reading  This reading frames responsibility as a question of what can be maintained
+  after an initial handoff.
+Limit  Occupants alone establish neither a profession nor a promotion.
+Source  AstAI original life rules · life.work.occupancy r1
+Rule digest  0d40fc0785c40fc6a908ac39aa20cc43e8db1c899fdcfd3b4ce320b62f724cfa
+Matching case  Fictional 003 (seed 505, index 2)
+House 10 in Pisces. Occupants: Saturn.
+Reader sees  Which responsibilities are worth taking on at work? Your tenth house is in
+  Pisces. Its ruler is Jupiter. In the career chart (D10), Jupiter is in Aries, house 10.
+  This chapter has no reviewed finding that supports a change of role. Keep that decision
+  open.
+Records  D1.H10, D1.Jupiter.placement, D10.Jupiter.placement
+Counterexample  Fictional 001 (seed 505, index 0)
+House 10 in Sagittarius. Occupants: Mercury, Jupiter, Venus, Rahu.
+Reader sees  Which responsibilities are worth taking on at work? Your tenth house is in
+  Sagittarius. Its ruler is Jupiter. In the career chart (D10), Jupiter is in Virgo, house
+  6. This chapter has no reviewed finding that supports a change of role. Keep that decision
+  open.
+Records  D1.H10, D1.Jupiter.placement, D10.Jupiter.placement
+Question  Does the proposed wording stay within what this occupancy can support? Would a
+  reader know when to keep a work decision open?
+Reviewer / decision / reason / reference
+
+For this desktop handoff, enter formal rule decisions in ../rule-decisions.csv.
+
+Lay-reader review
+
+Read the opening of the career PDF and Work and contribution in the life PDF. In your own
+  words, what was calculated, what conclusion does that allow, what could you do next, and
+  when should you wait? Name one passage that helped or got in the way.

@@ -19,13 +19,13 @@ from astai.chart_explorer import (
     period_rows,
 )
 from astai.evidence import ChartSnapshot, PlacementEvidence, whole_sign_house_fact
-from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, validate_sections
+from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, planet_in_sentence, validate_sections
 from astai.private_store import JobSpec, PrivateStore, ReportBody
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
-TEMPLATE = "life-overview.en.v1"
+TEMPLATE = "life-overview.en.v1.1"
 
 
 class LifeChapter(Frozen):
@@ -205,12 +205,25 @@ def chart_chapters(snapshot):
             if details_missing:
                 detail = f"House-lord placement unavailable in {', '.join(details_missing)}."
                 omission = f"{omission} {detail}" if omission else detail
+        introduction, reflection = rule.introduction, rule.reflection
+        if rule.domain == "work":
+            introduction = "Which responsibilities are worth taking on at work?"
+            if key in fact_ids:
+                label = planet_in_sentence(fact.value.lord)
+                introduction += f" Your tenth house is in {house.sign}. Its ruler is {label}."
+                career_ref = f"D10.{fact.value.lord}.placement"
+                if career_ref in fact_ids:
+                    introduction += f" In the career chart (D10), {label} is in {evidence[career_ref].value}"
+            if not finding_ids:
+                introduction += " This chapter has no reviewed finding that supports a change of role. Keep that decision open."
+            reflection = ("For your next handoff, agree who will use the result and what they need it to do. "
+                          "After delivery, ask whether it worked. Use that answer before accepting a larger version of the same responsibility.")
         sections.append(
             LifeChapter(
                 id=rule.domain,
                 title=rule.title,
-                introduction=rule.introduction,
-                reflection=rule.reflection,
+                introduction=introduction,
+                reflection=reflection,
                 fact_ids=tuple(fact_ids),
                 finding_ids=finding_ids,
                 omission=omission,
@@ -220,9 +233,8 @@ def chart_chapters(snapshot):
     evidence.update({k: evidence_line(k, snapshot.facts[k]) for k in active})
     summary = (
         f"The chart supplies {available_houses} of eight Whole Sign house records for this overview. "
-        "You can pair identity with close relationships, learning with work, "
-        "and everyday routines with the resources that sustain them. The period calendar gives dated places "
-        "to revisit those questions across a lifetime."
+        "Use D1 to locate a house and D9 to compare a planet’s sign in the ninth division. "
+        "The calendar shows the calculated periods for the selected date."
     )
     if "D1.H1" in evidence and "D1.H10" in evidence:
         summary += f" The first house opens in {houses[1][1].sign} and the tenth in {houses[10][1].sign}."

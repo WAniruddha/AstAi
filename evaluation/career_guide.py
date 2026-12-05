@@ -21,7 +21,7 @@ from astai.career_guide import generate
 from astai.evidence import SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider, RATES
-from astai.guide_writer import TITLES, displayed_facts, period_convention
+from astai.guide_writer import TITLES, displayed_facts, period_convention, reading_label
 from synthetic.chart_inputs import chart_requests
 
 # Frozen held-out cases, disjoint from F3 authoring seed 1701. Suppress optional
@@ -117,15 +117,17 @@ def mock_endpoint(variant):
 
 def blind_record(report):
     facts = {r.key: r for r in report.evidence}
-    rows = [f"Analysis instant {report.as_of.isoformat()}", f"{report.direction} / {report.confidence}. {report.rationale}"]
+    rows = [f"Analysis instant {report.as_of.isoformat()}", reading_label(report)]
     for section in report.draft.sections:
         rows += [TITLES[section.id], section.interpretation]
+        if section.id == "synthesis" and report.chart_trace:
+            rows.append(report.chart_trace)
         rows += [f"{f.key} · {f.value}" for f in displayed_facts(section, facts)]
         rows.append(section.limitation)
         if section.experiment:
             rows.append(section.experiment)
         rows.extend((*section.finding_ids, *section.fact_ids))
-    rows += ["Technical annex", report.method_profile, report.backend, report.precision, period_convention(report)]
+    rows += ["Technical annex", report.rationale, report.method_profile, report.backend, report.precision, period_convention(report)]
     for rule in report.rules:
         rows.extend((f"{rule.key} r{rule.revision}", rule.meaning, rule.limit, rule.counterevidence,
                      f"{rule.source} · {rule.locator}", f"{rule.school} · {rule.tier} · {rule.family} · {rule.direction}",

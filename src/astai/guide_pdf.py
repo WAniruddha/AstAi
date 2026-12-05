@@ -11,15 +11,14 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
+from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, TableStyle
 
-from astai.guide_writer import ReportRevision, TITLES, displayed_facts, period_convention
+from astai.chart_layout import ACCENT, BODY_KEY, INK, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_row, house_rows
+from astai.guide_writer import ReportRevision, TITLES, displayed_facts, period_convention, reading_label
 
 FONT = Path(reportlab.__file__).parent / "fonts"
 pdfmetrics.registerFont(TTFont("GuideText", str(FONT / "Vera.ttf")))
 pdfmetrics.registerFont(TTFont("GuideBold", str(FONT / "VeraBd.ttf")))
-INK = colors.HexColor("#183437")
-ACCENT = colors.HexColor("#17635a")
 
 
 def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime | None = None) -> bytes:
@@ -62,22 +61,54 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
     if not annex_only:
         line("Career guide", hero)
         line(f"Analysis instant {report.as_of.isoformat()}  ·  {report.mode}", small)
-        line(f"Traditional interpretation   /   {report.direction} direction · {report.confidence} confidence")
-        line(report.rationale, small)
+        line(reading_label(report))
+        story.append(chart_row(report.diagrams, ("D1", "D9")))
         for section in report.draft.sections:
-            line(TITLES[section.id], head)
-            line(section.interpretation)
-            for fact in displayed_facts(section, evidence):
-                line(f"{fact.key} · {fact.value}", small)
+            if section.id == "synthesis":
+                reading = [Paragraph(TITLES[section.id], head), Paragraph(escape(section.interpretation), body)]
+                if report.chart_trace:
+                    reading.append(Paragraph(escape(report.chart_trace), body))
+                story.append(chart_row(report.diagrams, ("D10",), alongside=reading))
+            else:
+                line(TITLES[section.id], head)
+                line(section.interpretation)
+            if section.id != "synthesis" or not report.chart_trace:
+                for fact in displayed_facts(section, evidence):
+                    line(f"{fact.key} · {fact.value}", small)
             line(section.limitation, small)
             if section.experiment:
+                if section.id == "synthesis":
+                    line("Practical next step", small)
                 line(section.experiment)
             links(section.finding_ids, rule_index, "r")
             links(section.fact_ids, fact_index, "f")
+            if section.id == "synthesis":
+                line(ORIENTATION, small)
+                line(SIGN_KEY, small)
+                line(BODY_KEY, small)
         story.append(PageBreak())
 
     line("Technical annex", hero)
     line(f"Revision {report.revision_id}", small)
+    if annex_only:
+        story.append(chart_row(report.diagrams, ("D1", "D9")))
+        key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]
+        story.append(chart_row(report.diagrams, ("D10",), alongside=key))
+    if report.diagrams:
+        line("Chart house tables", head)
+        columns = []
+        for chart in report.diagrams:
+            line(f"{chart.code} · {chart.method} · {chart.source} · SHODASHAVARGA", small)
+            columns.append([Paragraph(escape(f"{row['Sign']} · {row['Occupants']}"), small)
+                            for row in house_rows(chart)])
+        titles = [Paragraph(f"{d.code} · {escape(NAMES.get(d.code, d.name))}", small) for d in report.diagrams]
+        rows = [[Paragraph("House", small), *titles]]
+        rows.extend([str(i), *cells] for i, cells in enumerate(zip(*columns, strict=True), 1))
+        story.append(LongTable(rows, colWidths=[38] + [405 / len(columns)] * len(columns),
+            repeatRows=1, hAlign="LEFT", style=TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"), ("BACKGROUND", (0, 0), (-1, 0), PALE),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, PALE]),
+            ])))
     for label, value in (("Chart", report.chart_id), ("Snapshot", report.snapshot_id),
         ("Analysis instant", report.as_of.isoformat()), ("Chart saved", stored_at.isoformat() if stored_at else "Session chart at generation"),
         ("Guide created", report.created_at.isoformat()),

@@ -1,37 +1,19 @@
 """Reader and chart exploration controls for the selected private calculation."""
 
 import base64
-from html import escape
 import sqlite3
 from uuid import NAMESPACE_URL, uuid5
 
-from reportlab.graphics import renderSVG
 import streamlit as st
 
 from astai.career_guide import JobPending
 from astai.chart_explorer import period_rows
-from astai.life_pdf import chart_drawing, life_pdf, period_label, timing_note
+from astai.chart_ui import chart_image, show_report_charts
+from astai.chart_layout import house_rows
+from astai.life_pdf import life_pdf, period_label, timing_note
 from astai.life_report import KIND, generate_life, read_saved_life, saved_life
 from astai.private_store import ExpiredJob
 from astai.private_ui import _local_store, widget_key
-
-
-def show_diagram(diagram):
-    svg = renderSVG.drawToString(chart_drawing(diagram))
-    payload = base64.b64encode(svg if isinstance(svg, bytes) else svg.encode()).decode("ascii")
-    label = escape(
-        f"{diagram.code} Whole Sign chart, ascendant in {diagram.ascendant}. House table follows.", quote=True
-    )
-    st.markdown(
-        f'<img src="data:image/svg+xml;base64,{payload}" alt="{label}" style="width:100%;max-width:650px">',
-        unsafe_allow_html=True,
-    )
-    st.table(
-        [
-            {"House": c.house, "Sign": c.sign, "Occupants": ", ".join(c.bodies) or "Empty"}
-            for c in sorted(diagram.cells, key=lambda c: c.house)
-        ]
-    )
 
 
 def period_drilldown(chart, chart_key, instant):
@@ -79,6 +61,7 @@ def render_life(report, saved_at=None):
         f"written {report.created_at.isoformat()} · {report.mode} · {report.backend}"
     )
     st.caption(f"Chart saved {saved_at.isoformat()}" if saved_at else "Session chart")
+    show_report_charts(report.diagrams, ("D1", "D9"))
     evidence = {f.key: f for f in report.evidence}
     findings = {f.key: f for f in report.findings}
     for ch in report.draft.sections:
@@ -87,6 +70,13 @@ def render_life(report, saved_at=None):
             if ch.id == "overview":
                 st.subheader(ch.title)
             st.write(ch.introduction)
+            if ch.id == "work":
+                career_chart = next((d for d in report.diagrams if d.code == "D10"), None)
+                if career_chart:
+                    chart_image(career_chart)
+                    st.table(house_rows(career_chart))
+                else:
+                    st.caption("D10 · Complete house placements are unavailable in this revision.")
             for k in ch.fact_ids:
                 st.write(f"{k} · {evidence[k].value}")
             for k in ch.finding_ids:
@@ -95,7 +85,7 @@ def render_life(report, saved_at=None):
                 st.caption(f"{f.limit} · {f.key} · {f.fact_id} · {f.review_record}")
             if ch.omission:
                 st.caption(ch.omission)
-            st.markdown("**Reflection**")
+            st.markdown("**Practical next step**" if ch.id == "work" else "**Reflection**")
             st.write(ch.reflection)
     st.subheader("Life-course calendar")
     st.caption(timing_note(report))

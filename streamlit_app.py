@@ -9,7 +9,8 @@ from astai.career_rules import RULES
 from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
 from astai.chart_explorer import audited, diagrams, enabled_views
-from astai.life_ui import life_overview, period_drilldown, show_diagram
+from astai.chart_ui import chart_image, show_diagram
+from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
@@ -242,6 +243,8 @@ def _render_positions():
 
 def _render_d1():
     st.subheader("Lagna (D1) · Whole Sign")
+    for diagram in diagrams(chart, snapshot.omissions if snapshot else (), codes=("D1",)):
+        chart_image(diagram)
     st.caption("Primary Parashari Rashi framework. This is intentionally separate from Bhava/Chalit.")
     st.dataframe(
         lagna_house_rows(chart),

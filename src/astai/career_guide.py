@@ -8,12 +8,13 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from astai.career_ledger import build_career_packet
+from astai.chart_explorer import CAREER_CHARTS, diagrams
 from astai.evidence import ChartSnapshot
 from astai.guide_provider import Provider, write
 from astai.storage_config import MAX_GUIDE_USD
 from astai.guide_writer import (
     INSTRUCTION, PROMPT_VERSION, TEMPLATE, ReportRevision, RuleLine, Usage,
-    deterministic_draft, evidence_line, outline, period_keys, validate_draft,
+    career_chart_trace, deterministic_draft, evidence_line, outline, period_keys, validate_draft,
 )
 from astai.private_store import JobSpec, PrivateStore, ReportBody
 
@@ -72,7 +73,9 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
         writer_model=provider.model if mode == "provider" else TEMPLATE,
         mode=mode, elapsed_ms=round(1000*(monotonic()-started)), usage=usage,
         confidence=packet.verdict.confidence, direction=packet.verdict.direction, rationale=packet.verdict.rationale,
-        draft=draft, evidence=tuple(evidence), rules=tuple(rules), coverage=tuple(
+        draft=draft, evidence=tuple(evidence), rules=tuple(rules),
+        chart_trace=career_chart_trace(packet.facts), counted_techniques=len(packet.verdict.votes),
+        diagrams=diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS), coverage=tuple(
             f"{r.rule_id} r{r.revision} · {r.review_status} · {r.state} · {', '.join(r.fact_ids)}" for r in packet.coverage),
         omissions=tuple(f"{key} · {value}" for key, value in sorted(omissions.items())))
 
@@ -85,6 +88,14 @@ def read_saved(store: PrivateStore, owner: str, run: str, report: str) -> Report
     if (revision.snapshot_id, revision.chart_id, revision.revision_id) != (
             data["snapshot_id"], data["chart_id"], data["report_id"]):
         raise ValueError("Career revision identity conflict")
+    # Earlier career revisions stored selected facts only. Recover chart geometry
+    # from the exact owned snapshot while keeping the original prose and rule record.
+    if "diagrams" not in revision.model_fields_set:
+        snapshot = store.load(owner, run)
+        if (snapshot.chart_id, snapshot.snapshot_id) == (revision.chart_id, revision.snapshot_id):
+            revision = revision.model_copy(update={
+                "diagrams": diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS),
+            })
     return revision
 
 
@@ -100,7 +111,7 @@ def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, gene
         authoritative = generate(snapshot, provider=Provider())
         validate_draft(session_revision.draft, outline(pack, snapshot))
         for key in ("chart_id", "as_of", "rule_pack_hash", "evidence", "rules", "coverage", "omissions",
-                    "confidence", "direction", "rationale", "precision", "method_profile", "engine_version",
+                    "confidence", "direction", "rationale", "diagrams", "chart_trace", "counted_techniques", "precision", "method_profile", "engine_version",
                     "backend", "period_year_days", "period_coverage_end", "template", "prompt", "prompt_hash"):
             if getattr(session_revision, key) != getattr(authoritative, key):
                 raise ValueError("Session guide evidence differs from the saved calculation")
