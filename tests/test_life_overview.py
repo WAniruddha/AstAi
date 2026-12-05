@@ -79,6 +79,7 @@ def test_reviewed_rule_and_worked_counterexample(monkeypatch, domain, index, sig
     )
     accepted = generate_life(yes)
     ch = next(c for c in accepted.draft.sections if c.id == domain)
+    assert ch.introduction.startswith(rule.introduction) and ch.reflection == rule.reflection
     assert ch.finding_ids == (rule.key,) and accepted.findings[0].fact_id in ch.fact_ids
     assert accepted.findings[0].meaning == rule.reading and not generate_life(no).findings
     withheld = yes.model_copy(

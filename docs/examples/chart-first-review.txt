@@ -98,7 +98,7 @@ Proposed reading  This reading frames responsibility as a question of what can b
   after an initial handoff.
 Limit  Occupants alone establish neither a profession nor a promotion.
 Source  AstAI original life rules · life.work.occupancy r1
-Rule digest  0d40fc0785c40fc6a908ac39aa20cc43e8db1c899fdcfd3b4ce320b62f724cfa
+Rule digest  25e6db2cc82f7df5d44bc170a63c93fa8e71154ebd2b53ed06f42a0462aa22de
 Matching case  Fictional 003 (seed 505, index 2)
 House 10 in Pisces. Occupants: Saturn.
 Reader sees  Which responsibilities are worth taking on at work? Your tenth house is in

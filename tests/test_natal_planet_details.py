@@ -13,17 +13,20 @@ import re
 from uuid import UUID
 from xml.etree import ElementTree
 
+from fastapi.testclient import TestClient
 from pypdf import PdfReader
 import pytest
 
+from astai.api import app
 from astai.career_guide import KIND as CAREER, generate, read_saved
-from astai.chart_explorer import diagrams
+from astai.chart_explorer import diagrams, report_charts
 from astai.engine import calculate_chart
 from astai.engine.astronomy import zodiac_point
 from astai.engine.nakshatra import sub_lords
 from astai.evidence import ChartSnapshot, ProductBirthData, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.kp import kp_tables
+from astai.kp_pdf import kp_pdf
 from astai.life_pdf import life_pdf
 from astai.life_report import KIND as LIFE, generate_life, read_saved_life
 from astai.presentation import natal_positions, planetary_position_rows
@@ -208,9 +211,40 @@ def test_existing_chart_at_nakshatra_edge_shows_one_consistent_lord_chain():
     assert old.planets[0].nakshatra_lord == "Sun"
 
 
+def test_devanagari_birthplace_is_embedded_in_every_worksheet():
+    snap = pune()
+    birth = snap.chart.input.model_copy(update={"place_name": "सासवड, Maharashtra, India",
+                                               "latitude": 18 + 32 / 60, "longitude": 74.0})
+    snap = project_snapshot(calculate_chart(birth), snap.as_of, "manual_override")
+    career, life = generate(snap), generate_life(snap)
+    documents = [kp_pdf(kp_tables(snap.chart))]
+    for render, report in ((report_pdf, career), (life_pdf, life)):
+        documents.extend(render(report, annex_only=annex) for annex in (False, True))
+    for data in documents:
+        text_fonts = []
+
+        def capture(text, cm, tm, font, size):
+            if "सासवड" in text:
+                text_fonts.append(font)
+
+        for page in PdfReader(BytesIO(data)).pages:
+            page.extract_text(visitor_text=capture)
+        assert text_fonts
+        assert all("/FontFile2" in font["/FontDescriptor"] for font in text_fonts)
+
+
+def pune_archive():
+    fixture = Path(__file__).parent / "fixtures/fictional_pune_f6.json.gz"
+    with gzip.open(fixture, "rt", encoding="utf-8") as stream:
+        return json.load(stream)
+
+
 def test_published_pune_guides_and_annexes_share_their_revisions_and_chart():
     examples = Path(__file__).resolve().parents[1] / "docs/examples"
-    chart_ids = set()
+    snapshot = pune_archive()["snapshot"]
+    expected_chart = snapshot["chart_id"]
+    bodies = {p["body"] for p in snapshot["chart"]["planets"]}
+    published_rows = []
     for guide, annex, id_label in (("career-guide", "career-annex", "Revision"),
                                    ("life-overview", "life-annex", "Report")):
         revisions = set()
@@ -219,16 +253,33 @@ def test_published_pune_guides_and_annexes_share_their_revisions_and_chart():
             text = " ".join(" ".join(p.extract_text().split()) for p in pages)
             report_ids = re.findall(rf"{id_label} ([0-9a-f]{{32}})(?![0-9a-f])", text)
             source_ids = re.findall(r"Source chart ([0-9a-f]{64})(?![0-9a-f])", text)
-            assert report_ids and source_ids, name
+            assert report_ids and set(source_ids) == {expected_chart}, name
+            assert (f"Chart · {expected_chart}" if guide == "career-guide" else f"Calculation {expected_chart}") in text
             revisions.update(report_ids)
-            chart_ids.update(source_ids)
             assert "Pune, Maharashtra, India" in text and "Birth 2000-02-29 00:00:01" in text
             assert "18.520400°" in text and "73.856700°" in text and "backend Moshier" in text
             assert "KP cuspal positions" in text and "KP planetary positions" in text
             assert "D1 · Lagna" in text and "D9 · Navamsha" in text and "D10 · Dashamsha" in text
             assert "kp.sub_lords" not in text and "Saswad" not in text
+            lines = [" ".join(line.split()) for page in pages
+                     for line in page.extract_text(extraction_mode="layout").splitlines() if line.strip()]
+            assert "Body Lahiri position Star Lord Sub Lord Sub Sub Lord" in lines
+            assert all(f"{label} Degree RASH NAK SUB SS" in lines for label in ("Cusp", "Planet"))
+            natal_pattern = r"\w+(?: \([\w, ]+\))? \w+ \d{2}°\d{2}'\d{2}\.\d{2}\" \w+ \w+ \w+"
+            natal = [s for s in lines if re.fullmatch(natal_pattern, s)]
+            kp = [s for s in lines if re.fullmatch(r"\w+ \d{3}°\d{2}'\d{2}\" \w+ \w+ \w+ \w+", s)]
+            cusps = [s for s in kp if s[0].isdigit()]
+            planets = [s for s in kp if s[0].isalpha()]
+            assert (len(natal), len(cusps), len(planets)) == (13, 12, 12), name
+            assert {s.split()[0] for s in natal} == bodies | {"ASC"}
+            assert {s.split()[0] for s in planets} == bodies
+            assert [int(s.split()[0]) for s in cusps] == list(range(1, 13))
+            assert "Sun Aquarius 15°37'05.09\" Rahu Venus Sun" in natal
+            assert "1 211°12'25\" Mars Jupiter Mars Venus" in cusps
+            assert "Sun 315°42'17\" Saturn Rahu Venus Moon" in planets
+            published_rows.append((natal, cusps, planets))
         assert len(revisions) == 1
-    assert len(chart_ids) == 1
+    assert all(rows == published_rows[0] for rows in published_rows)
 
 
 def test_streamlit_positions_and_d1_legend(tmp_path, monkeypatch):
@@ -253,16 +304,15 @@ def test_streamlit_positions_and_d1_legend(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "kind,key,generate_report,reopen,render",
-    [(CAREER, "guide", generate, read_saved, report_pdf),
-     (LIFE, "life", generate_life, read_saved_life, life_pdf)],
+    "kind,key,route,reopen",
+    [(CAREER, "guide", "career-guide", read_saved),
+     (LIFE, "life", "life-overview", read_saved_life)],
 )
 def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
-    tmp_path, kind, key, generate_report, reopen, render
+    tmp_path, monkeypatch, kind, key, route, reopen
 ):
-    fixture = Path(__file__).parent / "fixtures/fictional_pune_f6.json.gz"
-    with gzip.open(fixture, "rt", encoding="utf-8") as stream:
-        archive = json.load(stream)
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    archive = pune_archive()
     snapshot = ChartSnapshot.model_validate(archive["snapshot"])
     old = archive[key]
     store, owner = PrivateStore(tmp_path), new_owner_key()
@@ -272,25 +322,35 @@ def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
     revision_id = old["revision_id"]
     store.complete(owner, store.claim(owner, job), ReportBody(sections={key: old}), revision_id=UUID(revision_id))
     before = store.export_report(owner, revision_id, run)
+    client = TestClient(app)
+    url = f"/v1/library/{run}/{route}"
+    headers = {"Authorization": "Bearer " + owner}
+    response = client.get(f"{url}/{revision_id}", headers=headers)
+    assert response.status_code == 200 and response.json() == old
     restored = reopen(store, owner, run, revision_id)
-    for field in ("revision_id", "chart_id", "snapshot_id", "created_at", "as_of", "draft", "evidence", "omissions"):
-        assert restored.model_dump(mode="json")[field] == old[field]
-    assert restored.kp is None
-    assert restored.natal_positions == natal_positions(snapshot.chart)
-    assert {"D1", "D9", "D10"} <= {chart.code for chart in restored.diagrams}
-    for annex in (True, False):
-        pages = PdfReader(BytesIO(render(restored, annex_only=annex))).pages
+    assert restored.kp is None and not restored.natal_positions
+    display = report_charts(restored, snapshot)
+    assert display.positions == natal_positions(snapshot.chart)
+    assert {"D1", "D9", "D10"} <= {chart.code for chart in display.diagrams}
+    for fmt in ("pdf", "annex"):
+        pdf = client.get(f"{url}/{revision_id}", params={"format": fmt}, headers=headers)
+        assert pdf.status_code == 200
+        pages = PdfReader(BytesIO(pdf.content)).pages
         text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+        assert display.source_note and display.source_note in text and revision_id in text
         assert "KP cuspal positions" not in text and "worksheet computed on demand" in text
-        assert "D1 · Lagna" in text and "Planetary positions" in text
+        assert "D1 · Lagna" in text and "Planetary positions" in text and "Me(R,C)" in text
     owned = store.load(owner, run)
     separate = kp_tables(owned.chart)
     assert separate.chart_id == old["chart_id"] and len(separate.cusps) == len(separate.planets) == 12
-    fresh = generate_report(owned)
-    assert fresh.kp == separate and fresh.revision_id != revision_id
+    generated = client.post(url, json={}, headers=headers)
+    assert generated.status_code == 200
+    fresh = generated.json()
+    assert fresh["kp"] == separate.model_dump(mode="json") and fresh["revision_id"] != revision_id
+    assert client.get(f"{url}/{fresh['revision_id']}", headers=headers).json() == fresh
     if kind == CAREER:
         assert any(item.startswith("kp.sub_lords") for item in restored.omissions)
-        assert not any(item.startswith("kp.sub_lords") for item in fresh.omissions)
-        assert any(item.startswith("kp.significators") for item in fresh.omissions)
+        assert not any(item.startswith("kp.sub_lords") for item in fresh["omissions"])
+        assert any(item.startswith("kp.significators") for item in fresh["omissions"])
     assert store.load(owner, run).model_dump(mode="json") == archive["snapshot"]
     assert store.export_report(owner, revision_id, run) == before

@@ -13,6 +13,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, TableStyle
 
+from astai.chart_explorer import ReportCharts, report_charts
 from astai.kp import ARCHIVED_KP_NOTE
 from astai.kp_pdf import kp_appendix
 from astai.chart_layout import ACCENT, BODY_KEY, INK, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_row, house_rows, position_appendix
@@ -23,8 +24,10 @@ pdfmetrics.registerFont(TTFont("GuideText", str(FONT / "Vera.ttf")))
 pdfmetrics.registerFont(TTFont("GuideBold", str(FONT / "VeraBd.ttf")))
 
 
-def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime | None = None) -> bytes:
+def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime | None = None,
+               charts: ReportCharts | None = None) -> bytes:
     buf = BytesIO()
+    charts = charts or report_charts(report)
     stored_at = saved_at or report.chart_saved_at
     title = "Technical annex" if annex_only else "Career guide"
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=21*mm, rightMargin=21*mm,
@@ -64,13 +67,15 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
         line("Career guide", hero)
         line(f"Analysis instant {report.as_of.isoformat()}  ·  {report.mode}", small)
         line(reading_label(report))
-        story.append(chart_row(report.diagrams, ("D1", "D9")))
+        if charts.source_note:
+            line(charts.source_note, small)
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
         for section in report.draft.sections:
             if section.id == "synthesis":
                 reading = [Paragraph(TITLES[section.id], head), Paragraph(escape(section.interpretation), body)]
                 if report.chart_trace:
                     reading.append(Paragraph(escape(report.chart_trace), body))
-                story.append(chart_row(report.diagrams, ("D10",), alongside=reading))
+                story.append(chart_row(charts.diagrams, ("D10",), alongside=reading))
             else:
                 line(TITLES[section.id], head)
                 line(section.interpretation)
@@ -93,22 +98,24 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
     line(f"Revision {report.revision_id}", small)
     if report.kp is None:
         line(ARCHIVED_KP_NOTE, small)
+    if charts.source_note:
+        line(charts.source_note, small)
     if annex_only:
-        story.append(chart_row(report.diagrams, ("D1", "D9")))
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
         key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]
-        story.append(chart_row(report.diagrams, ("D10",), alongside=key))
-    story.extend(position_appendix(report.natal_positions, head, small))
+        story.append(chart_row(charts.diagrams, ("D10",), alongside=key))
+    story.extend(position_appendix(charts.positions, head, small))
     if report.kp is not None:
         story.append(PageBreak())
         story.extend(kp_appendix(report.kp, head, small))
-    if report.diagrams:
+    if charts.diagrams:
         line("Chart house tables", head)
         columns = []
-        for chart in report.diagrams:
+        for chart in charts.diagrams:
             line(f"{chart.code} · {chart.method} · {chart.source} · SHODASHAVARGA", small)
             columns.append([Paragraph(escape(f"{row['Sign']} · {row['Occupants']}"), small)
                             for row in house_rows(chart)])
-        titles = [Paragraph(f"{d.code} · {escape(NAMES.get(d.code, d.name))}", small) for d in report.diagrams]
+        titles = [Paragraph(f"{d.code} · {escape(NAMES.get(d.code, d.name))}", small) for d in charts.diagrams]
         rows = [[Paragraph("House", small), *titles]]
         rows.extend([str(i), *cells] for i, cells in enumerate(zip(*columns, strict=True), 1))
         story.append(LongTable(rows, colWidths=[38] + [405 / len(columns)] * len(columns),

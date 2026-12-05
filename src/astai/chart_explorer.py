@@ -1,6 +1,7 @@
 """Read audited chart rows without recomputing planetary placements or period boundaries."""
 
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from astai.engine.constants import SIGNS
@@ -101,16 +102,33 @@ def diagrams(chart: ChartResponse, omissions=(), *, codes=None, positions=None) 
     return tuple(result)
 
 
-def restore_natal_markers(charts: tuple[ChartDiagram, ...], snapshot, positions) -> tuple[ChartDiagram, ...]:
-    """Enrich only a matching historical D1. The caller checks the owned snapshot identity."""
-    natal = diagrams(snapshot.chart, snapshot.omissions, codes=("D1",), positions=positions)
-    if not natal:
-        return charts
-    return tuple(
-        chart.model_copy(update={"planet_markers": natal[0].planet_markers})
-        if chart.code == "D1" and chart.cells == natal[0].cells and chart.ascendant == natal[0].ascendant
-        else chart for chart in charts
-    )
+@dataclass(frozen=True)
+class ReportCharts:
+    diagrams: tuple[ChartDiagram, ...]
+    positions: tuple[NatalPosition, ...]
+    source_note: str = ""
+
+
+def report_charts(report, snapshot=None) -> ReportCharts:
+    charts, positions = report.diagrams, report.natal_positions
+    if snapshot is None or (snapshot.chart_id, snapshot.snapshot_id) != (report.chart_id, report.snapshot_id):
+        return ReportCharts(charts, positions)
+    if "natal_positions" not in report.model_fields_set:
+        positions = verified_natal_positions(snapshot.chart)
+    if "diagrams" not in report.model_fields_set:
+        charts = diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions)
+    else:
+        for index, chart in enumerate(charts):
+            if chart.code == "D1" and "planet_markers" not in chart.model_fields_set:
+                natal = diagrams(snapshot.chart, snapshot.omissions, codes=("D1",), positions=positions)
+                if natal and (chart.cells, chart.ascendant) == (natal[0].cells, natal[0].ascendant):
+                    marked = chart.model_copy(update={"planet_markers": natal[0].planet_markers})
+                    charts = (*charts[:index], marked, *charts[index + 1:])
+                break
+    note = ""
+    if (charts, positions) != (report.diagrams, report.natal_positions):
+        note = f"Supplemental chart details are projected from saved chart {snapshot.chart_id}."
+    return ReportCharts(charts, positions, note)
 
 
 class PeriodRow(Frozen):

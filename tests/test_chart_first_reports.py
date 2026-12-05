@@ -14,6 +14,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from astai import career_rules
 from astai.api import chart_snapshot
 from astai.career_guide import KIND, generate, read_saved, saved_guide
+from astai.chart_explorer import report_charts
 from astai.chart_layout import BODIES, chart_drawing
 from astai.engine.constants import SIGNS
 from astai.evidence import SnapshotRequest
@@ -90,7 +91,10 @@ def test_old_saved_career_revision_uses_its_exact_snapshot_and_original_prose(tm
                    revision_id=UUID(report.revision_id))
     before = store.export_report(owner, report.revision_id, run)
     reopened = read_saved(store, owner, run, report.revision_id)
-    assert reopened.diagrams == report.diagrams
+    assert not reopened.diagrams
+    display = report_charts(reopened, snapshot)
+    assert display.diagrams == report.diagrams and snapshot.chart_id in display.source_note
+    assert not report_charts(reopened, example("tension")).diagrams
     assert reopened.draft.sections[0].interpretation == "Original archived wording."
     assert store.export_report(owner, report.revision_id, run) == before
     foreign = generate(example("tension"))

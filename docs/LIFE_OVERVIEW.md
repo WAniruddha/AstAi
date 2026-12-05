@@ -27,7 +27,7 @@ The following are zero-based indices in `tests/synthetic/chart_inputs.py`, seed 
 | Everyday wellbeing | Moon in H6 | 10, Virgo | H6 Leo, empty | Simplify an ordinary transition |
 | Later-life interests | Jupiter in H9 | 10, Sagittarius | H9 Scorpio, Mars only | Preserve one skill or story for another person |
 
-The 14-page stage reference informed the ordering of methods, evidence, charts and date boundaries. The 56-page reference informed chapter navigation and the pairing of divisional diagrams with tables. No source report narrative, subject’s birth details, diagrams or forecasts were reused in the examples, PDFs or CI. [Fictional example report](examples/life-overview.pdf) · [Same revision’s annex](examples/life-annex.pdf)
+The 14-page stage reference informed the ordering of methods, evidence, charts and date boundaries. The 56-page reference informed chapter navigation and the pairing of divisional diagrams with tables. The published report and annex use the fictional Pune chart and AstAI’s own readings. A separate import check uses the AstroSage sample to verify its birth details and KP worksheet. [Fictional example report](examples/life-overview.pdf) · [Same revision’s annex](examples/life-annex.pdf)
 
 ## Explorer and verification
 

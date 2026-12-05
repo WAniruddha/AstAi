@@ -1,26 +1,39 @@
 """The same KP worksheet is used by the standalone download and both report annexes."""
 
 from io import BytesIO
+from pathlib import Path
+import re
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.kp import KP_KEY, KPTables
+
+pdfmetrics.registerFont(TTFont("Hind", str(Path(__file__).with_name("fonts") / "Hind-Regular.ttf")))
 
 
 def _pdf_text(text: str) -> str:
     return escape(text.replace("′", "'").replace("″", '"'))
 
 
-def kp_appendix(tables: KPTables, heading: ParagraphStyle, small: ParagraphStyle):
-    flow = [Paragraph("KP positions", heading), Paragraph(_pdf_text(tables.birth_settings()), small),
-            Paragraph(_pdf_text(tables.settings()), small), Paragraph(_pdf_text(KP_KEY), small)]
+def kp_chart_details(tables: KPTables, small: ParagraphStyle):
+    birth_style = small
+    if re.search(r"[\u0900-\u097f]", tables.place_name or ""):
+        birth_style = ParagraphStyle("kp-birth", parent=small, fontName="Hind", shaping=True)
+    flow = [Paragraph(_pdf_text(tables.birth_settings()), birth_style), Paragraph(_pdf_text(tables.settings()), small)]
     if tables.chart_id:
         flow.append(Paragraph(_pdf_text(f"Source chart {tables.chart_id}"), small))
+    return flow
+
+
+def kp_appendix(tables: KPTables, heading: ParagraphStyle, small: ParagraphStyle):
+    flow = [Paragraph("KP positions", heading), *kp_chart_details(tables, small), Paragraph(_pdf_text(KP_KEY), small)]
     for title, label, rows, source in (("KP cuspal positions", "Cusp", tables.cusps, tables.cusp_source),
                                        ("KP planetary positions", "Planet", tables.planets, tables.planet_source)):
         flow.append(Paragraph(title, heading))

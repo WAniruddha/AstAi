@@ -6,6 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 import streamlit as st
 
 from astai.career_guide import KIND, JobPending, generate, read_saved, saved_guide
+from astai.chart_explorer import report_charts
 from astai.chart_ui import show_report_charts
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider
@@ -15,13 +16,15 @@ from astai.private_store import ExpiredJob
 from astai.private_ui import _local_store, widget_key
 
 
-def _render(report, saved_at):
+def _render(report, saved_at, charts):
     st.caption(f"Revision {report.revision_id} · generated {report.created_at.isoformat()} · "
                f"{report.mode} · {report.backend} · calculation {report.chart_id[:12]} · snapshot {report.snapshot_id[:12]}")
     st.write(reading_label(report))
     if report.kp is None:
         st.caption(ARCHIVED_KP_NOTE)
-    show_report_charts(report.diagrams, ("D1", "D9"))
+    if charts.source_note:
+        st.caption(charts.source_note)
+    show_report_charts(charts.diagrams, ("D1", "D9"))
     if report.mode == "offline fallback":
         st.info("The deterministic writer completed this guide after the provider was unavailable or its draft failed validation.")
     facts = {row.key: row for row in report.evidence}
@@ -29,7 +32,7 @@ def _render(report, saved_at):
         st.subheader(TITLES[section.id])
         st.write(section.interpretation)
         if section.id == "synthesis":
-            show_report_charts(report.diagrams, ("D10",))
+            show_report_charts(charts.diagrams, ("D10",))
             if report.chart_trace:
                 st.write(report.chart_trace)
         for fact in displayed_facts(section, facts, report.chart_trace):
@@ -62,7 +65,7 @@ def _render(report, saved_at):
             st.write(item)
     if st.checkbox("Prepare PDF downloads", key=widget_key("pdf_" + report.revision_id)):
         for annex, label in ((False, "Career guide with annex"), (True, "Technical annex")):
-            encoded = base64.b64encode(report_pdf(report, annex_only=annex, saved_at=saved_at)).decode("ascii")
+            encoded = base64.b64encode(report_pdf(report, annex_only=annex, saved_at=saved_at, charts=charts)).decode("ascii")
             filename = ("annex-" if annex else "career-") + report.revision_id + ".pdf"
             st.markdown(f'<a download="{filename}" href="data:application/pdf;base64,{encoded}">Download {label}</a>',
                         unsafe_allow_html=True)
@@ -126,7 +129,7 @@ def career_guide(snapshot, directory, config):
                 state["session_guides"] = [*state.get("session_guides", ()), new]
                 st.rerun()
         if report:
-            _render(report, store.saved_at(owner, run) if store else None)
+            _render(report, store.saved_at(owner, run) if store else None, report_charts(report, snapshot))
     except JobPending as exc:
         st.info(str(exc))
     except (LookupError, ValueError, OSError, sqlite3.Error, RuntimeError):

@@ -274,13 +274,12 @@ def _build_house_cusps(
     longitude: float,
     house_system: bytes,
 ) -> list[HouseCusp]:
-    raw_cusps, _ = swe.houses_ex(
-        jd_ut,
-        latitude,
-        longitude,
-        house_system,
-        swe.FLG_SIDEREAL,
-    )
+    try:
+        raw_cusps, *_ = swe.houses_ex2(jd_ut, latitude, longitude, house_system, swe.FLG_SIDEREAL)
+    except swe.Error as exc:
+        if house_system == b"P" and str(exc).endswith("within polar circle, switched to Porphyry"):
+            raise ValueError("Placidus house cusps are undefined at this polar latitude.") from exc
+        raise
 
     cusps: list[HouseCusp] = []
     for house_number, cusp_longitude in enumerate(raw_cusps, start=1):

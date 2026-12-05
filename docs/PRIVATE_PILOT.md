@@ -46,6 +46,7 @@ From the project root, start an isolated session with these commands. Use an emp
 export ASTAI_STORE_DIR="$(mktemp -d)"
 export ASTAI_CONFIG="$PWD/config/astai.toml"
 export ASTAI_EPHE_PATH=''
+export SE_EPHE_PATH="$(mktemp -d)"
 python -m streamlit run streamlit_app.py --server.address=127.0.0.1 --server.port=8517 --browser.gatherUsageStats=false
 ```
 

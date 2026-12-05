@@ -13,8 +13,7 @@ KP_PROFILE = "KP New (AstroSage date convention)"
 KP_KEY = ("Degree is absolute longitude from 000° Aries. RASH is the sign lord, NAK the nakshatra "
           "lord, SUB the sub lord and SS the sub-sub lord.")
 ARCHIVED_KP_NOTE = ("This revision recorded its reading and omissions before the KP worksheet was available. "
-                    "Any missing natal display data comes from its saved chart. Open KP system for a separate "
-                    "worksheet computed on demand from that chart.")
+                    "Open KP system for a separate worksheet computed on demand from its saved chart.")
 
 
 def kp_new_ayanamsa(day: date) -> float:

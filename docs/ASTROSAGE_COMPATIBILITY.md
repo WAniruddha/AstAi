@@ -25,7 +25,9 @@ Holding all settings fixed, switching between the pinned files and Moshier moves
 
 ### Reproduce the reference sheet
 
-The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs, all 24 printed rows and the two Swiss reference file identities. The evaluation produces a one-page AstAI worksheet and a two-page comparison. Run from the repository in a Python 3.11 environment with the project installed.
+The worksheet and the career and life report annexes embed Hind and use HarfBuzz to shape Devanagari birthplace names. [Hind font and license](https://github.com/google/fonts/tree/ae83d01507fdd7827fb654f3760c4906e3f0abe0/ofl/hind)
+
+The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs, all 24 printed rows and the two Swiss reference file identities. The evaluation produces a one-page AstAI worksheet and a two-page comparison. This private benchmark requires POSIX file ownership, directory-relative opens and exclusive creation. Run it from the repository on a POSIX system with the project installed on Python 3.11.
 
 ```bash
 set -eu

@@ -12,7 +12,7 @@ dependencies = [
   "fastapi>=0.115,<1.0",
   "httpx>=0.27,<1.0",
   "pypdf>=5,<8",
-  "reportlab>=4.2,<5",
+  "reportlab[shaping]>=4.4.3,<5",
   "pydantic>=2.8,<3.0",
   "pyswisseph>=2.10.3.2,<3.0",
   "streamlit>=1.39,<2.0",
@@ -28,6 +28,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+astai = ["fonts/Hind-Regular.ttf", "fonts/OFL.txt"]
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]

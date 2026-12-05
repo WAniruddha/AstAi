@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, uuid5
 import streamlit as st
 
 from astai.career_guide import JobPending
-from astai.chart_explorer import period_rows
+from astai.chart_explorer import period_rows, report_charts
 from astai.chart_ui import chart_image, show_report_charts
 from astai.chart_layout import house_rows
 from astai.kp import ARCHIVED_KP_NOTE
@@ -55,7 +55,8 @@ def period_drilldown(chart, chart_key, instant):
     )
 
 
-def render_life(report, saved_at=None):
+def render_life(report, saved_at=None, *, snapshot=None):
+    charts = report_charts(report, snapshot)
     st.caption(f"Calculation {report.chart_id} · report {report.revision_id}")
     st.caption(
         f"Snapshot {report.snapshot_id[:12]} · analysis {report.as_of.isoformat()} · "
@@ -64,7 +65,9 @@ def render_life(report, saved_at=None):
     st.caption(f"Chart saved {saved_at.isoformat()}" if saved_at else "Session chart")
     if report.kp is None:
         st.caption(ARCHIVED_KP_NOTE)
-    show_report_charts(report.diagrams, ("D1", "D9"))
+    if charts.source_note:
+        st.caption(charts.source_note)
+    show_report_charts(charts.diagrams, ("D1", "D9"))
     evidence = {f.key: f for f in report.evidence}
     findings = {f.key: f for f in report.findings}
     for ch in report.draft.sections:
@@ -74,7 +77,7 @@ def render_life(report, saved_at=None):
                 st.subheader(ch.title)
             st.write(ch.introduction)
             if ch.id == "work":
-                career_chart = next((d for d in report.diagrams if d.code == "D10"), None)
+                career_chart = next((d for d in charts.diagrams if d.code == "D10"), None)
                 if career_chart:
                     chart_image(career_chart)
                     st.table(house_rows(career_chart))
@@ -126,7 +129,7 @@ def render_life(report, saved_at=None):
             st.write(reason)
     if st.checkbox("Prepare life overview PDFs", key=widget_key("life_pdf_" + report.revision_id)):
         for annex, label in ((False, "Life overview with annex"), (True, "Life technical annex")):
-            raw = base64.b64encode(life_pdf(report, annex_only=annex, saved_at=saved_at)).decode("ascii")
+            raw = base64.b64encode(life_pdf(report, annex_only=annex, saved_at=saved_at, charts=charts)).decode("ascii")
             name = ("life-annex-" if annex else "life-overview-") + report.revision_id + ".pdf"
             st.markdown(
                 f'<a download="{name}" href="data:application/pdf;base64,{raw}">{label} (PDF)</a>',
@@ -182,7 +185,7 @@ def life_overview(snapshot, directory, config):
             state.pop(retry_key, None)
             st.rerun()
         if revision:
-            render_life(revision, store.saved_at(owner, run) if store else None)
+            render_life(revision, store.saved_at(owner, run) if store else None, snapshot=snapshot)
     except JobPending as exc:
         st.info(str(exc))
     except (LookupError, ValueError, OSError, sqlite3.Error, RuntimeError):

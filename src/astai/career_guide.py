@@ -3,13 +3,12 @@ import asyncio
 from dataclasses import replace
 from datetime import datetime, timezone
 from hashlib import sha256
-import json
 from time import monotonic
 from uuid import UUID, uuid4
 
 from astai.career_ledger import build_career_packet
 from astai.kp import kp_tables
-from astai.chart_explorer import CAREER_CHARTS, diagrams, restore_natal_markers, verified_natal_positions
+from astai.chart_explorer import CAREER_CHARTS, diagrams, verified_natal_positions
 from astai.evidence import ChartSnapshot, KP_SIGNIFICATORS_LIMIT
 from astai.guide_provider import Provider, write
 from astai.storage_config import MAX_GUIDE_USD
@@ -86,24 +85,7 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
 
 
 def read_saved(store: PrivateStore, owner: str, run: str, report: str) -> ReportRevision:
-    data = json.loads(store.export_report(owner, report, run))
-    if data["versions"]["kind"] != KIND:
-        raise LookupError("Career guide unavailable")
-    revision = ReportRevision.model_validate(data["body"]["sections"]["guide"])
-    if (revision.snapshot_id, revision.chart_id, revision.revision_id) != (
-            data["snapshot_id"], data["chart_id"], data["report_id"]):
-        raise ValueError("Career revision identity conflict")
-    # Earlier career revisions stored selected facts only. Recover chart geometry
-    # from the exact owned snapshot while keeping the original prose and rule record.
-    missing_diagrams = "diagrams" not in revision.model_fields_set
-    if missing_diagrams or "natal_positions" not in revision.model_fields_set:
-        snapshot = store.load(owner, run)
-        if (snapshot.chart_id, snapshot.snapshot_id) == (revision.chart_id, revision.snapshot_id):
-            positions = verified_natal_positions(snapshot.chart)
-            charts = (diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions)
-                      if missing_diagrams else restore_natal_markers(revision.diagrams, snapshot, positions))
-            revision = revision.model_copy(update={"diagrams": charts, "natal_positions": positions})
-    return revision
+    return ReportRevision.model_validate(store.report_section(owner, run, report, KIND, "guide"))
 
 
 def saved_guide(store: PrivateStore, owner: str, run: str, *, opt_in=False, generation_id: UUID | None = None,

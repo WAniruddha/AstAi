@@ -8,6 +8,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+from astai.chart_explorer import ReportCharts, report_charts
 from astai.kp import ARCHIVED_KP_NOTE
 from astai.kp_pdf import kp_appendix
 from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows, position_appendix
@@ -30,8 +31,9 @@ def timing_note(report):
     )
 
 
-def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
+def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None, charts: ReportCharts | None = None):
     buf = BytesIO()
+    charts = charts or report_charts(report)
     doc = SimpleDocTemplate(
         buf,
         pagesize=A4,
@@ -107,13 +109,15 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     if not annex_only:
         line("Life overview", hero)
         line(f"Analysis instant {report.as_of.isoformat()} · {report.mode}", small)
-        story.append(chart_row(report.diagrams, ("D1", "D9")))
+        if charts.source_note:
+            line(charts.source_note, small)
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
         for text in (ORIENTATION, SIGN_KEY, BODY_KEY):
             line(text, small)
         for ch in report.draft.sections:
             line(ch.title, heading)
             if ch.id == "work":
-                story.append(chart_row(report.diagrams, ("D10",), alongside=[Paragraph(escape(ch.introduction), body)]))
+                story.append(chart_row(charts.diagrams, ("D10",), alongside=[Paragraph(escape(ch.introduction), body)]))
             else:
                 line(ch.introduction)
             for key in ch.fact_ids:
@@ -149,14 +153,16 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     identity()
     if report.kp is None:
         line(ARCHIVED_KP_NOTE, small)
+    if charts.source_note:
+        line(charts.source_note, small)
     if annex_only:
-        story.append(chart_row(report.diagrams, ("D1", "D9")))
+        story.append(chart_row(charts.diagrams, ("D1", "D9")))
         chart_key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]
-        story.append(chart_row(report.diagrams, ("D10",), alongside=chart_key))
+        story.append(chart_row(charts.diagrams, ("D10",), alongside=chart_key))
     line(f"{report.engine_version} · {report.backend} · {report.method_profile} · {report.precision}", small)
     line(f"{report.template} · {report.draft.schema_version} · validator {report.validator}", small)
     line("Rule pack " + report.rule_pack_hash, small)
-    story.extend(position_appendix(report.natal_positions, heading, small))
+    story.extend(position_appendix(charts.positions, heading, small))
     if report.kp is not None:
         story.append(PageBreak())
         story.extend(kp_appendix(report.kp, heading, small))
@@ -194,7 +200,7 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
             ],
             (89, 124, 124, 120),
         )
-    for d in report.diagrams:
+    for d in charts.diagrams:
         story.append(PageBreak())
         line(f"{d.code} · {NAMES.get(d.code, d.name)}", hero)
         line(f"Whole Sign · {d.method} · {d.source} · SHODASHAVARGA", small)

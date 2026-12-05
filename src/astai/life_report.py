@@ -17,7 +17,6 @@ from astai.chart_explorer import (
     diagrams,
     period_gaps,
     period_rows,
-    restore_natal_markers,
     verified_natal_positions,
 )
 from astai.kp import KPTables, kp_tables
@@ -211,9 +210,8 @@ def chart_chapters(snapshot):
             if details_missing:
                 detail = f"House-lord placement unavailable in {', '.join(details_missing)}."
                 omission = f"{omission} {detail}" if omission else detail
-        introduction, reflection = rule.introduction, rule.reflection
+        introduction = rule.introduction
         if rule.domain == "work":
-            introduction = "Which responsibilities are worth taking on at work?"
             if key in fact_ids:
                 label = planet_in_sentence(fact.value.lord)
                 introduction += f" Your tenth house is in {house.sign}. Its ruler is {label}."
@@ -222,14 +220,12 @@ def chart_chapters(snapshot):
                     introduction += f" In the career chart (D10), {label} is in {evidence[career_ref].value}"
             if not finding_ids:
                 introduction += " This chapter has no reviewed finding that supports a change of role. Keep that decision open."
-            reflection = ("For your next handoff, agree who will use the result and what they need it to do. "
-                          "After delivery, ask whether it worked. Use that answer before accepting a larger version of the same responsibility.")
         sections.append(
             LifeChapter(
                 id=rule.domain,
                 title=rule.title,
                 introduction=introduction,
-                reflection=reflection,
+                reflection=rule.reflection,
                 fact_ids=tuple(fact_ids),
                 finding_ids=finding_ids,
                 omission=omission,
@@ -402,26 +398,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
 
 
 def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -> LifeRevision:
-    import json
-
-    data = json.loads(store.export_report(owner, report_id, run))
-    if data["versions"]["kind"] != KIND:
-        raise LookupError("Life overview unavailable")
-    report = LifeRevision.model_validate(data["body"]["sections"]["life"])
-    if (report.revision_id, report.chart_id, report.snapshot_id) != (
-        report_id,
-        data["chart_id"],
-        data["snapshot_id"],
-    ):
-        raise ValueError("Life revision identity conflict")
-    if "natal_positions" not in report.model_fields_set:
-        snapshot = store.load(owner, run)
-        if (snapshot.chart_id, snapshot.snapshot_id) == (report.chart_id, report.snapshot_id):
-            positions = verified_natal_positions(snapshot.chart)
-            report = report.model_copy(update={
-                "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
-            })
-    return report
+    return LifeRevision.model_validate(store.report_section(owner, run, report_id, KIND, "life"))
 
 
 def saved_life(

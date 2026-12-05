@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -16,12 +17,14 @@ import swisseph as swe
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.engine import calculate_chart
 from astai.kp import absolute_dms, kp_row, kp_tables
-from astai.kp_pdf import kp_pdf
+from astai.kp_pdf import kp_chart_details, kp_pdf
 from astai.models import BirthData
 
 REFERENCE = Path(__file__).resolve().parents[1] / "tests/fixtures/astrosage_kp_saswad_2000.json"
 CODES = {"Moon": "MON", "Sun": "SUN", "Mars": "MAR", "Mercury": "MER", "Jupiter": "JUP",
          "Venus": "VEN", "Saturn": "SAT", "Rahu": "RAH", "Ketu": "KET"}
+PRIVATE_OUTPUT_SUPPORTED = (os.name == "posix" and {os.open, os.unlink} <= os.supports_dir_fd
+                            and all(hasattr(os, name) for name in ("O_DIRECTORY", "O_NOFOLLOW", "geteuid")))
 
 
 def sexagesimal(text, separator):
@@ -47,6 +50,8 @@ def comparison_pdf(ref, tables, jd):
         raise ValueError(f"The Saswad comparison requires the pinned DE441 planetary and lunar files. "
                          f"Swiss Ephemeris reported {tables.backend} with {actual}. "
                          "Check ASTAI_EPHE_PATH and SE_EPHE_PATH.")
+    if not tables.chart_id:
+        raise ValueError("The reference comparison requires the worksheet's source chart ID.")
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=39, rightMargin=39, topMargin=45,
                             bottomMargin=40, title="Saswad | AstroSage KP comparison", author="AstAI", invariant=1)
@@ -74,9 +79,11 @@ def comparison_pdf(ref, tables, jd):
             if actual != expected:
                 disagreements.append(len(rows) - 1)
         count = len(rows) - 1
-        story.extend([Paragraph("Saswad · KP position comparison", heading),
-                      Paragraph("27 August 2000 · 13:37 IST / 08:07 UTC · 18°32' N, 74°00' E", body),
-                      Paragraph(dms_text(tables.settings()), small),
+        story.extend([Paragraph("AstroSage · KP position comparison", heading),
+                      *kp_chart_details(tables, small),
+                      Paragraph(f"Reference PDF {escape(ref['source_file'])} · Birth details page {ref['birth_page']} · "
+                                f"KP positions page {ref['kp_page']}", small),
+                      Paragraph(f"PDF SHA-256 {escape(ref['source_sha256'])}", small),
                       Paragraph(f"{'Cuspal' if group == 'cusps' else 'Planetary'} positions", subhead),
                       Paragraph(f"All four lords agree on <b>{count - len(disagreements)} of {count}</b> rows. "
                                 "The difference column gives AstAI minus AstroSage in arcseconds. "
@@ -117,15 +124,20 @@ def comparison_pdf(ref, tables, jd):
                           Paragraph(f"Across both pages, {checks} of 96 lord fields agree. "
                                     "Uranus has the largest longitude difference. A shared lord chain can span many "
                                     "arcseconds, so it does not establish agreement in degree or event timing.", body),
-                          Paragraph("AstroSage page 44 gives the KP New positions. Page 2 supplies the natal input, "
-                                    "and page 3 is the traditional Lahiri chart. The PDF does not identify "
+                          Paragraph("Page 3 contains the traditional Lahiri chart. The PDF does not identify "
                                     "its planetary ephemeris, file version or Placidus implementation.", small)])
         story.append(Paragraph("RASH = sign lord · NAK = nakshatra lord · SUB = sub lord · SS = sub-sub lord", small))
     doc.build(story)
     return buf.getvalue()
 
 
+def require_private_output() -> None:
+    if not PRIVATE_OUTPUT_SUPPORTED:
+        raise OSError("The private KP benchmark requires POSIX owner checks and directory-relative, exclusive file creation.")
+
+
 def write_private_pdfs(directory: Path, worksheet: bytes, comparison: bytes) -> None:
+    require_private_output()
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory_fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -147,6 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Directory for the two private benchmark PDFs")
     args = parser.parse_args()
+    require_private_output()
     ref = json.loads(REFERENCE.read_text())
     chart = calculate_chart(BirthData(**ref["birth"], ephemeris_policy="strict_swiss"))
     tables = kp_tables(chart)
