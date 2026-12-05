@@ -28,7 +28,7 @@ from astai.models import (
 )
 
 
-def _calculation_fingerprint(data: BirthData, backend: str) -> str:
+def _calculation_fingerprint(data: BirthData, backend: str, ephemeris_files: tuple[str, ...]) -> str:
     payload = {
         "input": data.model_dump(mode="json"),
         "engine_version": __version__,
@@ -41,6 +41,8 @@ def _calculation_fingerprint(data: BirthData, backend: str) -> str:
         "secondary_cusps": "placidus",
         "position_model": "apparent_geocentric_ecliptic_of_date",
     }
+    if ephemeris_files:
+        payload["ephemeris_files"] = ephemeris_files
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -243,12 +245,15 @@ def calculate_chart(data: BirthData) -> ChartResponse:
             )
         )
 
+    files = astronomy["ephemeris_files"]
+    if files:
+        audit.append(AuditItem(code="EPHEMERIS_FILES", status="COMPUTED", message="\n".join(files)))
     local_dt = astronomy["local_dt"]
     offset = local_dt.utcoffset()
     return ChartResponse(
         input=data,
         metadata=CalculationMetadata(
-            calculation_fingerprint=_calculation_fingerprint(data, backend),
+            calculation_fingerprint=_calculation_fingerprint(data, backend, files),
             julian_day_ut=astronomy["jd_ut"],
             utc_datetime=astronomy["utc_dt"].isoformat(),
             local_datetime=local_dt.isoformat(),

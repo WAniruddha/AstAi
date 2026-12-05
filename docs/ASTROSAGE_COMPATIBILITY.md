@@ -4,35 +4,43 @@ AstAi uses external astrology software as a **compatibility reference**, not as 
 
 ## Saswad 2000 benchmark
 
-v0.5.1 stores a user-supplied AstroSage **Traditional** screenshot as a named compatibility fixture:
+The supplied AstroSage PDF gives 27 August 2000, 13:37:00 IST (08:07:00 UTC), Saswad, at **18°32′ N, 74°00′ E** on page 2. Use **18.5333333333, 74.0** in a decimal coordinate form. Page 3 is the traditional Lahiri chart. At these coordinates the Lahiri ascendant is within 24 arcseconds of the printed 231°01′23″. Typing 18.32 decimal moves the first cusp by about 5′19″. Geocentric planetary positions use the birth instant independently of this latitude.
 
-- date: 27 August 2000
-- time: 13:37:00
-- place printed: Saswad
-- ayanamsa printed: Lahiri
-- longitude printed: `74.0.E`
-- latitude printed: `18.32.N`
-- Mean Rahu/Ketu in the supplied table
+Page 44 is the KP New reference. It prints 23°46′32″ and local sidereal time 11:26:27. The mean-node positions agree with the report. The native natal Lagna chart and its traditional positions use Lahiri. The KP worksheet uses the AstroSage standalone calculator's published date convention, apparent geocentric tropical longitudes, Placidus cusps, and unrounded Vimshottari subdivisions. New calculations expose the planetary and lunar file identities in the audit and in the KP JSON. Older saved charts retain their recorded astronomy when reopened. [Sources and vendor methods](EPHEMERIS_SOURCES.md)
 
-The screenshot provides an Ascendant plus positions for Sun through Saturn, Rahu/Ketu, Uranus, Neptune and Pluto.
+### Measured agreement with page 44
 
-## Coordinate notation is unresolved
+| Field | Swiss file-backed calculation |
+| --- | --- |
+| Date-based KP New ayanamsa | 23°46′32″ to the printed precision |
+| Planetary lord chains, Sun through Pluto including the nodes | 12/12 agree in all four columns |
+| Cuspal lord chains | RASH, NAK and SUB agree on all 12. SS agrees on 10/12. |
+| Cusps 3 and 9 | Printed 293°35′41″ and 113°35′41″, SS Jupiter. Computed 293°36′04″ and 113°36′04″, SS Saturn. |
+| Longitude differences, AstAI minus printed | Cusps +8.8″ to +23.2″. Sun through Saturn −74.5″ to +49.3″. Nodes +2.2″. Outer planets −316.9″ to +268.2″. |
+| Lord lookup at the 24 printed longitudes | All 96 printed sign, star, sub and sub-sub lords reproduced |
 
-The legacy dotted coordinate notation in the screenshot is preserved exactly as printed. AstAi does **not** currently treat `18.32.N` as proven decimal degrees or proven degrees/minutes.
+At these paired cusps the Jupiter-to-Saturn sub-sub boundary falls at 35′56.67″ within the displayed degree. Their independently calculated local sidereal time is 11:26:28.09. Supplying the printed 11:26:27 to Placidus as a diagnostic produces 293°35′47″ and 113°35′47″ and restores Jupiter on both. The production worksheet always derives sidereal time from the confirmed birth instant. The sensitivity test does not establish which algorithm generated the PDF.
 
-Different interpretations can move the Ascendant by several arcminutes while leaving geocentric planetary longitudes essentially unchanged. Because the source screenshot does not independently establish the coordinate convention used by that legacy report, the Saswad Ascendant is currently marked:
+Holding all settings fixed, switching between the pinned files and Moshier moves the non-node planetary longitudes by at most 1.42″ on this date. That accounts for only a small fraction of the observed differences in Mercury and the outer planets. AstroSage's PDF planetary ephemeris and exact cusp implementation remain unidentified. Event timing for the two disputed cusps remains unverified.
 
-`TRANSCRIBED_NOT_COORDINATE_VERIFIED`
+### Reproduce the reference sheet
 
-It is retained for future investigation but is not used as a numerical pass/fail target.
+The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs and all 24 printed rows. The evaluation produces a one-page AstAI worksheet and a two-page side-by-side comparison. Run from the repository on Python 3.11.
 
-This reverses an earlier experimental reproduction assumption that treated `18.32.N` as `18°32′ N`. That interpretation happened to bring the computed Ascendant close to the screenshot, but numerical agreement alone is not enough evidence to freeze a vendor coordinate convention.
+```bash
+mkdir -p .local/swiss-kp
+base_url=https://raw.githubusercontent.com/aloistr/swisseph/255717a309b3f14d1c7610baa1810b1d74510437/ephe
+curl --fail --location "$base_url/sepl_18.se1" -o .local/swiss-kp/sepl_18.se1
+curl --fail --location "$base_url/semo_18.se1" -o .local/swiss-kp/semo_18.se1
+sha256sum --check <<'HASHES'
+9f057b316b1890a7f9340d0bf92db96edbab4939dbcc54762b62f6a70a059eb0  .local/swiss-kp/sepl_18.se1
+1ca07bd67c24374d77226180c20a4f9996cba013697894810518e7eb582ca4f7  .local/swiss-kp/semo_18.se1
+HASHES
+export ASTAI_EPHE_PATH="$PWD/.local/swiss-kp"
+python evaluation/kp_reference.py /tmp/saswad-kp
+```
 
-## What remains useful in the benchmark
-
-The planetary table is still valuable as a cross-vendor compatibility reference because the AstAi planetary positions are geocentric. The current test suite tracks the supplied Sun-through-Pluto values with separate tolerance bands for classical planets, nodes and outer planets.
-
-The larger outer-planet differences are documented rather than hidden or corrected with arbitrary offsets.
+Both file headers identify DE441. The reference run used Swiss Ephemeris 2.10.03 with the `swiss` return flag. The desktop shortcut for this review uses the same pinned files, covering the app's current birth-date range. Other installations can compare the two audit hashes before comparing longitude. [Official data revision](https://github.com/aloistr/swisseph/tree/255717a309b3f14d1c7610baa1810b1d74510437/ephe)
 
 ## Mean versus True Rahu/Ketu
 

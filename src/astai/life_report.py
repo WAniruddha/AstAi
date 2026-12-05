@@ -20,6 +20,7 @@ from astai.chart_explorer import (
     restore_natal_markers,
     verified_natal_positions,
 )
+from astai.kp import KPTables, kp_tables
 from astai.evidence import ChartSnapshot, PlacementEvidence, whole_sign_house_fact
 from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, planet_in_sentence, validate_sections
 from astai.private_store import JobSpec, PrivateStore, ReportBody
@@ -28,7 +29,7 @@ from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
-TEMPLATE = "life-overview.en.v1.2"
+TEMPLATE = "life-overview.en.v1.3"
 
 
 class LifeChapter(Frozen):
@@ -95,6 +96,7 @@ class LifeRevision(Frozen):
     subperiods: tuple[PeriodRow, ...]
     diagrams: tuple[ChartDiagram, ...]
     natal_positions: tuple[NatalPosition, ...] = ()
+    kp: KPTables | None = None
     omissions: tuple[str, ...]
     period_omissions: tuple[str, ...] = ()
 
@@ -393,6 +395,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         subperiods=subs,
         diagrams=available,
         natal_positions=positions,
+        kp=kp_tables(chart),
         omissions=tuple(omissions),
         period_omissions=tuple(period_omissions),
     )
@@ -411,13 +414,18 @@ def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -
         data["snapshot_id"],
     ):
         raise ValueError("Life revision identity conflict")
-    if "natal_positions" not in report.model_fields_set:
+    missing_natal = "natal_positions" not in report.model_fields_set
+    missing_kp = "kp" not in report.model_fields_set
+    if missing_natal or missing_kp:
         snapshot = store.load(owner, run)
         if (snapshot.chart_id, snapshot.snapshot_id) == (report.chart_id, report.snapshot_id):
-            positions = verified_natal_positions(snapshot.chart)
-            report = report.model_copy(update={
-                "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
-            })
+            if missing_natal:
+                positions = verified_natal_positions(snapshot.chart)
+                report = report.model_copy(update={
+                    "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
+                })
+            if missing_kp:
+                report = report.model_copy(update={"kp": kp_tables(snapshot.chart)})
     return report
 
 

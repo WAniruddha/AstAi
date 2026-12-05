@@ -178,6 +178,8 @@ def test_positions_chart_and_all_four_downloads():
             assert "Me(R,C)" in front and "Sa(Db)" in front and "D1 markers" in front
             text = " ".join(" ".join(p.extract_text().split()) for p in pages)
             assert "Planetary positions" in text and "Star Lord Sub Lord Sub Sub Lord" in text
+            assert "KP cuspal positions" in text and "KP planetary positions" in text
+            assert "Cusp Degree RASH NAK SUB SS" in text and "Planet Degree RASH NAK SUB SS" in text
             assert "Mercury (R, C)" in text and "limit 12°" in text
             table = next(p.extract_text() for p in pages if "Planetary positions" in p.extract_text())
             assert "ASC" in table and "Ketu" in table and "01°07'13.41\"" in table
@@ -236,6 +238,7 @@ def test_historical_diagram_gains_owned_natal_data_without_rewriting_revision(
     report = generate_report(snapshot)
     old = report.model_dump(mode="json")
     del old["natal_positions"]
+    del old["kp"]
     for d in old["diagrams"]:
         del d["planet_markers"]
     job = store.create_job(
@@ -255,4 +258,5 @@ def test_historical_diagram_gains_owned_natal_data_without_rewriting_revision(
     restored = reopen(store, owner, run, report.revision_id)
     assert restored.diagrams == report.diagrams and restored.draft == report.draft
     assert restored.natal_positions == report.natal_positions
+    assert restored.kp == report.kp and len(restored.kp.cusps) == 12
     assert store.export_report(owner, report.revision_id, run) == before

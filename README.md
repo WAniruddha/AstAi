@@ -39,7 +39,11 @@ Normal users no longer select Swiss/JPL versus Moshier.
 - If `ASTAI_EPHE_PATH` is configured, AstAi automatically uses `strict_swiss` production mode.
 - If it is not configured, the local development UI automatically allows the audited Moshier fallback and reports the actual backend in chart metadata.
 
-Production deployment should still configure verified Swiss Ephemeris data files.
+File-backed calculations identify the planetary and lunar files by name, JPL release and SHA-256 in the audit and KP worksheet. The Saswad benchmark uses two pinned Astrodienst DE441 files. [Files and reproduction](docs/ASTROSAGE_COMPATIBILITY.md)
+
+### KP position tables
+
+Open **Charts and periods → KP system** for the 12 Placidus cusps and selected planets. Both tables show absolute degree, RASH, NAK, SUB and SS. They use the published KP New date convention, the recorded birth time and the selected node model. Download the worksheet as PDF or JSON, or find it in the career and life technical annexes. The same structured rows are available from `POST /v1/chart/kp` with the existing birth input. [Saswad reference comparison](docs/ASTROSAGE_COMPATIBILITY.md)
 
 ### Product chart presentation
 
@@ -59,7 +63,7 @@ Production deployment should still configure verified Swiss Ephemeris data files
 - exact Ascendant and Midheaven
 - D1 Whole Sign houses
 - Sripati Parashari Bhava/Chalit as a separate framework
-- separate Lahiri sidereal Placidus cusps retained for the future KP engine
+- Placidus cusps in Lahiri and a separate KP New cusp and planet worksheet
 - Nakshatra, Pada and Nakshatra Lord
 - all 16 classical Shodashavarga charts
 - Panchanga with sunrise/sunset
@@ -73,7 +77,7 @@ AstAi intentionally keeps these separate:
 
 1. `whole_sign` — primary D1/Parashari Rashi framework.
 2. `sripati` — Parashari Bhava/Chalit framework.
-3. `placidus` — separate cusp framework retained for the future KP module.
+3. `placidus` — house cusps for the Lahiri positions and the KP New worksheet.
 
 See [`docs/BHAVA_METHODS.md`](docs/BHAVA_METHODS.md), [`docs/VARGA_METHODS.md`](docs/VARGA_METHODS.md), [`docs/DASHA_METHODS.md`](docs/DASHA_METHODS.md), and [`docs/VALIDATION.md`](docs/VALIDATION.md).
 

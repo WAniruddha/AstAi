@@ -1,8 +1,8 @@
 {
   "vendor": "AstroSage",
   "reference_name": "Traditional Saswad 2000 benchmark",
-  "source_type": "user_supplied_screenshot",
-  "source_note": "Traditional horoscope screenshot supplied by the user during v0.5.1 validation.",
+  "source_type": "user_supplied_screenshot_and_report",
+  "source_note": "Traditional screenshot, confirmed by pages 2 and 3 of the supplied 56-page report. See astrosage_kp_saswad_2000.json for the PDF digest.",
   "birth_data": {
     "date": "2000-08-27",
     "time": "13:37:00",
@@ -12,8 +12,10 @@
     "node_model": "mean",
     "longitude_printed": "74.0.E",
     "latitude_printed": "18.32.N",
-    "coordinate_status": "ambiguous_legacy_vendor_notation",
-    "coordinate_note": "The screenshot does not establish whether the dotted notation is decimal degrees, degrees/minutes, or a legacy atlas format. AstAi preserves the printed values and does not force an interpretation merely to fit the reference Ascendant."
+    "latitude_degrees": 18.533333333333335,
+    "longitude_degrees": 74.0,
+    "coordinate_status": "degrees_minutes_confirmed_on_page_2",
+    "coordinate_note": "Page 2 of the supplied report explicitly separates degrees, minutes and direction."
   },
   "reference": {
     "ascendant": {
@@ -22,7 +24,7 @@
       "nakshatra": "Jyeshtha",
       "pada": 2,
       "vendor_dms": "21-01-23",
-      "validation_status": "TRANSCRIBED_NOT_COORDINATE_VERIFIED"
+      "validation_status": "COMPARED_AT_PRINTED_COORDINATES"
     },
     "planets": {
       "Sun": {"longitude": 130.50416666666666, "sign": "Leo", "nakshatra": "Magha", "pada": 4, "vendor_dms": "10-30-15"},
@@ -44,5 +46,5 @@
     "nodes": 30.0,
     "outer_planets": 330.0
   },
-  "validation_note": "Planetary comparisons are retained as cross-vendor compatibility checks. The Ascendant is transcribed but is not used as a numerical pass/fail check until the exact coordinate convention used by the source report is independently established."
+  "validation_note": "Page 3 gives the Lahiri Ascendant. Page 44 gives a separate KP New Placidus table."
 }

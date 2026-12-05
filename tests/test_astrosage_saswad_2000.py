@@ -21,14 +21,7 @@ def _angular_diff_arcseconds(a: float, b: float) -> float:
 
 
 def _birth_data(reference: dict, **updates) -> BirthData:
-    """Build a chart input for geocentric planetary compatibility checks.
-
-    The legacy AstroSage screenshot does not establish an unambiguous decimal
-    coordinate convention. The literal numeric interpretation below is used
-    only to satisfy the BirthData contract; the tests in this file do not use
-    the Ascendant as a numerical pass/fail target.
-    """
-
+    """Use the degrees and arcminutes explicitly printed on page 2."""
     birth = reference["birth_data"]
     yyyy, mm, dd = map(int, birth["date"].split("-"))
     hh, minute, ss = map(int, birth["time"].split(":"))
@@ -37,8 +30,8 @@ def _birth_data(reference: dict, **updates) -> BirthData:
         "place_name": birth["place"],
         "date_of_birth": date(yyyy, mm, dd),
         "time_of_birth": time(hh, minute, ss),
-        "latitude": 18.32,
-        "longitude": 74.0,
+        "latitude": birth["latitude_degrees"],
+        "longitude": birth["longitude_degrees"],
         "timezone": birth["timezone"],
         "node_model": birth["node_model"],
         "include_outer_planets": True,
@@ -101,12 +94,12 @@ def test_saswad_2000_planet_longitudes_are_tracked_by_domain_tolerance(
         )
 
 
-def test_saswad_ascendant_is_transcribed_but_not_coordinate_verified(reference: dict) -> None:
+def test_lahiri_ascendant_at_report_coordinates(reference, chart):
     expected = reference["reference"]["ascendant"]
-    assert expected["sign"] == "Scorpio"
-    assert expected["vendor_dms"] == "21-01-23"
-    assert expected["validation_status"] == "TRANSCRIBED_NOT_COORDINATE_VERIFIED"
-    assert reference["birth_data"]["coordinate_status"] == "ambiguous_legacy_vendor_notation"
+    assert chart.ascendant.sign == expected["sign"] == "Scorpio"
+    assert _angular_diff_arcseconds(chart.ascendant.longitude_sidereal, expected["longitude"]) < 24
+    decimal = calculate_chart(_birth_data(reference, latitude=18.32))
+    assert _angular_diff_arcseconds(decimal.ascendant.longitude_sidereal, expected["longitude"]) > 300
 
 
 def test_mean_and_true_rahu_are_materially_different_for_saswad_reference(

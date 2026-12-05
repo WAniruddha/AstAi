@@ -14,6 +14,7 @@ from astai.engine.astronomy import EphemerisUnavailableError
 from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_writer import ReportRevision
+from astai.kp import KPTables, kp_tables
 from astai.life_pdf import life_pdf
 from astai.life_report import LifeRevision, generate_life, read_saved_life, saved_life
 from astai.models import BirthData, ChartResponse
@@ -53,6 +54,11 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
             status_code=500,
             detail="Chart calculation failed. No astrological values were guessed.",
         ) from exc
+
+
+@app.post("/v1/chart/kp", response_model=KPTables)
+def chart_kp(payload: BirthData) -> KPTables:
+    return kp_tables(chart_calculate(payload))
 
 
 @app.post("/v1/intake/pdf/preview", response_model=BirthPreview)

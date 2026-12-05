@@ -201,6 +201,10 @@ def enabled_views(chart: ChartResponse, omissions=()):
             "Lahiri sidereal Placidus",
         ),
         (
+            "KP system", "KP positions", (astro and bool(chart.planets)) or (sidereal and bool(chart.placidus_cusps)),
+            "KP New · Placidus cusps and planetary lord tables",
+        ),
+        (
             "Divisions and strength",
             "Shodashavarga",
             bool(divisions),

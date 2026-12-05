@@ -1,0 +1,136 @@
+import base64
+from datetime import date
+from io import BytesIO
+import json
+from math import nextafter
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pypdf import PdfReader
+import swisseph as swe
+
+from astai.api import app
+from astai.engine import calculate_chart
+from astai.kp import absolute_dms, kp_new_ayanamsa, kp_row, kp_tables
+from astai.kp_pdf import kp_pdf
+from astai.models import BirthData
+
+REFERENCE = json.loads((Path(__file__).parent / "fixtures/astrosage_kp_saswad_2000.json").read_text())
+BIRTH = {**REFERENCE["birth"], "ephemeris_policy": "allow_moshier"}
+LORDS = {"MON": "Moon", "MAR": "Mars", "SUN": "Sun", "MER": "Mercury", "JUP": "Jupiter",
+         "VEN": "Venus", "SAT": "Saturn", "RAH": "Rahu", "KET": "Ketu"}
+
+
+def angle(dms):
+    deg, minute, sec = map(int, dms.split("-"))
+    return (3600 * deg + 60 * minute + sec) / 3600
+
+
+def test_every_lord_at_the_24_printed_longitudes():
+    for group in ("cusps", "planets"):
+        for label, (degree, *lords) in REFERENCE[group].items():
+            row = kp_row(label, angle(degree), "printed")
+            assert [row.rash, row.nak, row.sub, row.ss] == [LORDS[lord] for lord in lords]
+
+
+@pytest.mark.parametrize(("day", "offset"), [
+    (date(1900, 1, 1), 22.370833333333334), (date(1947, 8, 15), 23.035362196055935),
+    (date(2000, 8, 27), 23.775688718173516), (date(2024, 2, 29), 24.10397426058219),
+])
+def test_published_date_convention(day, offset):
+    assert kp_new_ayanamsa(day) == pytest.approx(offset, abs=1e-12, rel=0)
+
+
+@pytest.mark.parametrize("tick", [122687, 317087])
+def test_identical_display_on_either_side_of_benchmark_boundary(tick):
+    boundary = tick / 1080
+    left = kp_row(1, nextafter(boundary, 0), "")
+    right = kp_row(1, boundary, "")
+    assert (left.degree, left.ss, right.ss) == (right.degree, "Jupiter", "Saturn")
+    assert absolute_dms(nextafter(360.0, 0)) == "000°00′00″"
+
+
+def test_calculated_degrees_and_reference_disagreements_are_visible():
+    chart = calculate_chart(BirthData(**BIRTH))
+    tables = kp_tables(chart)
+    assert tables.node_model == "mean"
+    assert absolute_dms(tables.ayanamsa_degrees) == "023°46′32″"
+    direct_cusps, _ = swe.houses_ex(chart.metadata.julian_day_ut, chart.input.latitude, chart.input.longitude, b"P", 0)
+    mismatches = []
+    for group in ("cusps", "planets"):
+        actual = getattr(tables, group)
+        assert list(map(str, [r.label for r in actual])) == list(REFERENCE[group])
+        for row in actual:
+            printed, *lords = REFERENCE[group][str(row.label)]
+            diff = abs((row.longitude - angle(printed) + 180) % 360 - 180) * 3600
+            if group == "cusps":
+                assert row.longitude == pytest.approx((direct_cusps[row.label - 1] - tables.ayanamsa_degrees) % 360, abs=2e-8, rel=0)
+                assert diff < 25
+            elif row.label in ("Uranus", "Neptune", "Pluto"):
+                assert 250 < diff < 325
+            elif row.label in ("Rahu", "Ketu"):
+                assert diff < 4
+            else:
+                assert diff < 77
+            for field, printed_lord in zip(("rash", "nak", "sub", "ss"), lords, strict=True):
+                ours = getattr(row, field)
+                if ours != LORDS[printed_lord]:
+                    mismatches.append((row.label, field, ours, LORDS[printed_lord]))
+    assert mismatches == [(3, "ss", "Saturn", "Jupiter"), (9, "ss", "Saturn", "Jupiter")]
+    assert tables.planets[1].sub == "Moon"
+    assert list(tables.cusps[0].columns("Cusp")) == ["Cusp", "Degree", "RASH", "NAK", "SUB", "SS"]
+
+
+def test_api_respects_node_model_and_optional_bodies_and_handles_missing_cusps():
+    client = TestClient(app)
+    baseline = client.post("/v1/chart/kp", json=BIRTH)
+    assert baseline.status_code == 200
+    mean = baseline.json()
+    alternative = client.post("/v1/chart/kp", json={**BIRTH, "node_model": "true", "include_outer_planets": False})
+    assert alternative.status_code == 200
+    true = alternative.json()
+    assert len(true["planets"]) == 9 and true["cusps"] == mean["cusps"]
+    assert true["node_model"] == "true" and true["planets"][7]["rash"] == "Moon"
+    assert mean["planets"][7]["rash"] == "Mercury"
+    chart = calculate_chart(BirthData(**BIRTH))
+    incomplete = chart.model_copy(update={"placidus_cusps": chart.placidus_cusps[:-1]})
+    assert not kp_tables(incomplete).cusps and len(kp_tables(incomplete).planets) == 12
+
+
+def test_streamlit_and_private_download_use_the_same_rows(tmp_path, monkeypatch):
+    from test_private_library_ui import calculate, download, start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
+    monkeypatch.setenv("ASTAI_EPHE_PATH", "")
+    ui = start_app()
+    calculate(ui, "KP reader test")
+    assert any(tab.label == "KP system" for tab in ui.tabs)
+    tables = kp_tables(ui.session_state["astai_chart"])
+    for label, rows in (("Cusp", tables.cusps), ("Planet", tables.planets)):
+        frame = next(d.value for d in ui.dataframe if list(d.value.columns) == list(rows[0].columns(label)))
+        assert frame.to_dict("records") == [r.columns(label) for r in rows]
+    assert download(ui, "Download KP tables (JSON)") == tables.model_dump(mode="json")
+    link = next(m.value for m in ui.markdown if "Download KP tables (PDF)" in m.value)
+    content = base64.b64decode(link.split("base64,")[1].split('"')[0])
+    assert content == kp_pdf(tables)
+    pages = PdfReader(BytesIO(content)).pages
+    assert len(pages) == 1
+    text = pages[0].extract_text()
+    assert "KP cuspal positions" in text and "KP planetary positions" in text and "Pluto" in text
+
+
+def test_file_identity_is_portable_and_tracks_content(tmp_path, monkeypatch):
+    from astai.engine.astronomy import _swiss_file_identities
+
+    paths = [tmp_path / "sepl_18.se1", tmp_path / "semo_18.se1"]
+    for file in paths:
+        file.write_bytes(b"abc")
+    monkeypatch.setattr(swe, "get_current_file_data", lambda n: (str(paths[n]), 0, 0, 441))
+    hashes = _swiss_file_identities()
+    assert hashes[0] == "sepl_18.se1 · DE441 · SHA-256 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    assert hashes[1].startswith("semo_18.se1 · DE441")
+    paths[0].write_bytes(b"abcd")
+    assert _swiss_file_identities()[0] != hashes[0]
+    paths[1].unlink()
+    assert not _swiss_file_identities()

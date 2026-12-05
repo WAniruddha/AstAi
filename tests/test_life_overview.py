@@ -129,7 +129,7 @@ def test_all_diagrams_and_period_drilldown_match_original_rows():
             assert min(pd[-1].end, horizon) == min(child.end, horizon)
             assert all(p.parents == (selected.lord, child.lord) for p in pd)
     assert not md[0].contains(md[0].end) and md[1].contains(md[0].end)
-    assert len(enabled_views(chart)) == 9
+    assert len(enabled_views(chart)) == 10
 
 
 def test_partial_and_empty_optional_capabilities():

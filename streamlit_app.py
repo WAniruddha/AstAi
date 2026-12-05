@@ -10,9 +10,11 @@ from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
 from astai.chart_explorer import audited, diagrams, enabled_views
 from astai.chart_ui import chart_image, show_diagram
+from astai.kp import KP_KEY, kp_tables
+from astai.kp_pdf import kp_pdf
 from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
-from astai.private_ui import current_snapshot, download_json, library, session_guard, widget_key
+from astai.private_ui import current_snapshot, download_json, inline_download, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
 from astai.india_places import INDIA_TIMEZONE
 from astai.intake_ui import birthplace_controls, compare_source_settings, finish_review, intake_key, pdf_upload, show_sources
@@ -208,7 +210,7 @@ m2.metric(
     "Moon",
     f"{chart.panchanga.moon_rashi} · {chart.panchanga.moon_nakshatra}-{chart.panchanga.moon_pada}",
 )
-m3.metric("Ayanamsa", f"{chart.metadata.ayanamsa_degrees:.8f}°")
+m3.metric("Lahiri ayanamsa", f"{chart.metadata.ayanamsa_degrees:.8f}°")
 m4.metric("Backend", chart.metadata.actual_ephemeris_backend.upper())
 st.caption(
     f"Calculated for {chart.input.name} · {chart.input.date_of_birth} · {chart.input.time_of_birth} · {chart.input.place_name} · "
@@ -638,8 +640,7 @@ def _render_dasha():
 
 def _render_cusps():
     st.caption(
-        "These are Lahiri sidereal Placidus cusps. They are separate from Whole Sign and Sripati Bhava/Chalit, "
-        "and are retained as the future KP cusp basis."
+        "This table uses Lahiri. Open KP system for the KP New cuspal and planetary tables."
     )
     st.dataframe(
         [
@@ -654,6 +655,29 @@ def _render_cusps():
         use_container_width=True,
         hide_index=True,
     )
+
+def _render_kp():
+    tables = kp_tables(chart)
+    st.caption(tables.birth_settings())
+    st.caption(tables.settings())
+    if tables.ephemeris_files:
+        with st.expander("Ephemeris files used"):
+            st.code("\n".join(tables.ephemeris_files), language=None)
+    st.write(KP_KEY)
+    for title, label, rows in (("KP cuspal positions", "Cusp", tables.cusps),
+                               ("KP planetary positions", "Planet", tables.planets)):
+        st.subheader(title)
+        if rows:
+            st.dataframe([row.columns(label) for row in rows], hide_index=True,
+                         height=(len(rows) + 1) * 35 + 4)
+        else:
+            st.info("The source chart has no complete audited table for this group.")
+    if st.session_state.get("astai_draft_signature") != st.session_state.get("astai_chart_request_signature"):
+        st.info("Recalculate the edited birth details to download their KP tables.")
+        return
+    inline_download("Download KP tables (PDF)", "astai-kp-positions.pdf", "application/pdf", kp_pdf(tables))
+    download_json("Download KP tables (JSON)", "astai-kp-positions.json", tables.model_dump_json())
+
 
 def _render_audit():
     st.write(f"**Birth place used:** {chart.input.place_name}")
@@ -677,7 +701,7 @@ with explorer_tab:
         st.table([{"View": label, "Available method": method} for _,label,method in views])
     groups = list(dict.fromkeys(group for group,_,_ in views))
     renderers = {"Planetary positions": _render_positions, "Lagna (D1)": _render_d1, "Bhava / Chalit": _render_bhava,
-        "Placidus cusps": _render_cusps, "Shodashavarga": _render_varga_panel, "Ashtakavarga": _render_ashtakavarga_panel,
+        "Placidus cusps": _render_cusps, "KP positions": _render_kp, "Shodashavarga": _render_varga_panel, "Ashtakavarga": _render_ashtakavarga_panel,
         "Panchanga": _render_panchanga, "Vimshottari": _render_dasha, "Audit": _render_audit}
     for group, tab in zip(groups, st.tabs(groups), strict=True):
         with tab:

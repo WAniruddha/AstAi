@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import os
+from pathlib import Path
 from datetime import datetime, time, timedelta, timezone
 from threading import RLock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -148,10 +150,26 @@ def _backend_from_flags(retflags: int) -> str:
 
 
 def _configure_ephemeris() -> None:
-    ephemeris_path = os.getenv("ASTAI_EPHE_PATH")
-    if ephemeris_path:
-        swe.set_ephe_path(ephemeris_path)
+    # Reset the library search path on each request, including after a file-backed run.
+    swe.set_ephe_path(os.getenv("ASTAI_EPHE_PATH") or "")
     swe.set_sid_mode(swe.SIDM_LAHIRI, 0.0, 0.0)
+
+
+def _swiss_file_identities() -> tuple[str, ...]:
+    """Record the planetary and lunar files the library actually opened, without local paths."""
+    result = []
+    for file_number in (0, 1):
+        filename, _, _, de_number = swe.get_current_file_data(file_number)
+        if not filename:
+            return ()
+        path = Path(filename)
+        try:
+            with path.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
+        except OSError:
+            return ()
+        result.append(f"{path.name} · DE{de_number} · SHA-256 {digest}")
+    return tuple(result)
 
 
 def _calc_body(
@@ -406,12 +424,14 @@ def calculate_astronomy(data: BirthData) -> dict:
                 f"{sorted(physical_backends)}"
             )
 
+        backend = next(iter(physical_backends))
         return {
             "local_dt": local_dt,
             "utc_dt": utc_dt,
             "jd_ut": jd_ut,
             "ayanamsa_degrees": ayanamsa_value,
-            "actual_backend": next(iter(physical_backends)),
+            "actual_backend": backend,
+            "ephemeris_files": _swiss_file_identities() if backend == "swiss" else (),
             "ascendant": ascendant,
             "midheaven": midheaven,
             "planets": planets,

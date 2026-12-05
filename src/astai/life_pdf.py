@@ -8,6 +8,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+from astai.kp_pdf import kp_appendix
 from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows, position_appendix
 from astai.presentation import D1_MARKER_KEY
 from astai.guide_pdf import ACCENT, INK
@@ -153,6 +154,9 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     line(f"{report.template} · {report.draft.schema_version} · validator {report.validator}", small)
     line("Rule pack " + report.rule_pack_hash, small)
     story.extend(position_appendix(report.natal_positions, heading, small))
+    if report.kp is not None:
+        story.append(PageBreak())
+        story.extend(kp_appendix(report.kp, heading, small))
     line("Chapter evidence", heading)
     table(
         ("Fact", "Value", "Framework, method, audit and chart source"),

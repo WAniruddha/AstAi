@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from astai import __version__
-from astai.engine.constants import SIGNS
+from astai.engine.constants import SIGN_LORDS, SIGNS
 from astai.models import BirthData, ChartResponse, DashaPeriod, VargaChart
 
 Nonblank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -68,18 +68,10 @@ class ChartSnapshot(BaseModel):
     omissions: dict[str, Omission]
 
 
-# Kundali Master Prompt V3.1, Appendix K1. The default is single rulership.
-_SIGN_LORDS = {
-    "Aries": "Mars", "Taurus": "Venus", "Gemini": "Mercury", "Cancer": "Moon",
-    "Leo": "Sun", "Virgo": "Mercury", "Libra": "Venus", "Scorpio": "Mars",
-    "Sagittarius": "Jupiter", "Capricorn": "Saturn", "Aquarius": "Saturn", "Pisces": "Jupiter",
-}
-
-
 def whole_sign_house_fact(sign: str, occupants: list[str], framework: str, sources: list[str],
                audit_code: str) -> ChartFact:
     return ChartFact(
-        value=HouseEvidence(sign=sign, lord=_SIGN_LORDS[sign], occupants=occupants),
+        value=HouseEvidence(sign=sign, lord=SIGN_LORDS[sign], occupants=occupants),
         units="house", framework=framework, method="whole_sign+k1_single_lord",
         sources=sources, audit_code=audit_code,
     )
@@ -172,8 +164,7 @@ def project_snapshot(
 
     facts = {}
     omissions = {
-        "kp.sub_lords": Omission(reason="The planetary positions table uses Lahiri. KP planet and cusp subdivisions require the separate Krishnamurti ayanamsa."),
-        "kp.significators": Omission(reason="Lahiri Placidus cusps alone do not supply KP subdivisions or significators."),
+        "kp.significators": Omission(reason="KP significators and event timing require rules beyond the calculated cusp and planet lord tables."),
         "shadbala.total": Omission(reason="The integrated calculator has no complete strength profile."),
         "bhava_bala": Omission(reason="House strengths require verified strength components."),
         "jaimini": Omission(reason="Jaimini karakas and Arudha are unavailable in this engine."),
@@ -211,8 +202,8 @@ def project_snapshot(
     else:
         omissions["D1.SAV"] = Omission(reason="Raw SAV requires an audited Aries–Pisces table totaling 337.")
 
-    if chart.metadata.actual_ephemeris_backend != "moshier":
-        omissions["ephemeris.file_identity"] = Omission(reason="The calculator records the backend and library version only.")
+    if chart.metadata.actual_ephemeris_backend != "moshier" and "EPHEMERIS_FILES" not in passed:
+        omissions["ephemeris.file_identity"] = Omission(reason="This chart records the backend and library version without file identities.")
     timing = _running_periods(chart, instant) if "VIMSHOTTARI" in passed else {}
     if timing:
         facts.update(timing)
@@ -221,7 +212,7 @@ def project_snapshot(
 
     # Include actual chart content so changed ephemeris results cannot alias the same revision.
     chart_id = hashlib.sha256(chart.model_dump_json().encode()).hexdigest()
-    revision = f"career-chart.v1|{chart_id}|{instant.isoformat()}|{coordinate_source}"
+    revision = f"career-chart.v1|kp-positions.v1|{chart_id}|{instant.isoformat()}|{coordinate_source}"
     return ChartSnapshot(
         chart_id=chart_id, snapshot_id=hashlib.sha256(revision.encode()).hexdigest(),
         engine_version=__version__, as_of=instant, coordinate_source=coordinate_source, chart=chart, facts=facts, omissions=omissions,

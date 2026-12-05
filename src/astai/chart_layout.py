@@ -9,7 +9,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, LongTable, Paragraph, Table, TableStyle
 
 from astai.chart_explorer import ChartDiagram
-from astai.engine.constants import SIGNS
+from astai.engine.constants import BODIES, SIGNS
 from astai.presentation import D1_MARKER_KEY, D1_MOTION_NOTE, SUB_LORD_METHOD, combustion_note, planet_label
 
 INK = colors.HexColor("#183437")
@@ -20,7 +20,6 @@ DESCRIPTIONS = {"D1": "Birth chart", "D9": "Ninth division", "D10": "Career char
 ORIENTATION = ("House 1 is the top diamond. Count anticlockwise to house 4 on the left, "
                "7 at the bottom and 10 on the right. Numerals identify signs. A numeral alone means an empty house.")
 SIGN_KEY = " · ".join(f"{i} {sign}" for i, sign in enumerate(SIGNS, 1))
-BODIES = ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu", "Uranus", "Neptune", "Pluto")
 BODY_KEY = " · ".join(f"{body[:2]} {body}" for body in BODIES)
 
 # Centre (x, y from top), safe text width and height, and abbreviations per line.

@@ -215,7 +215,7 @@ def test_ui_generate_export_regenerate_save_and_reopen(tmp_path, monkeypatch):
     assert ui.session_state["session_guides"][0] == first
     assert first.mode == "offline" and not (tmp_path / "device").exists()
     next(w for w in ui.checkbox if w.label == "Prepare PDF downloads").check().run()
-    assert sum("data:application/pdf" in w.value for w in ui.markdown) == 2
+    assert sum("data:application/pdf" in w.value and first.revision_id in w.value for w in ui.markdown) == 2
     click(ui, "Generate another career guide revision")
     second = ui.session_state["session_guides"][-1]
     assert second.revision_id != first.revision_id
