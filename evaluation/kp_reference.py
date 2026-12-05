@@ -1,8 +1,10 @@
 """Reproduce the supplied Saswad AstroSage comparison using the configured Swiss files."""
 
 import argparse
+from contextlib import ExitStack
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -40,6 +42,11 @@ def dms_text(dms):
 
 
 def comparison_pdf(ref, tables, jd):
+    if tables.backend != "swiss" or tables.ephemeris_files != tuple(ref["swiss_reference_files"]):
+        actual = ", ".join(tables.ephemeris_files) or "no recorded file identities"
+        raise ValueError(f"The Saswad comparison requires the pinned DE441 planetary and lunar files. "
+                         f"Swiss Ephemeris reported {tables.backend} with {actual}. "
+                         "Check ASTAI_EPHE_PATH and SE_EPHE_PATH.")
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=39, rightMargin=39, topMargin=45,
                             bottomMargin=40, title="Saswad | AstroSage KP comparison", author="AstAI", invariant=1)
@@ -118,6 +125,24 @@ def comparison_pdf(ref, tables, jd):
     return buf.getvalue()
 
 
+def write_private_pdfs(directory: Path, worksheet: bytes, comparison: bytes) -> None:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory_fd = os.open(directory, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory_fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise PermissionError("Choose an owner-private benchmark directory (mode 0700).")
+        with ExitStack() as rollback:
+            for name, content in (("Saswad-KP-tables.pdf", worksheet), ("Saswad-KP-comparison.pdf", comparison)):
+                fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
+                rollback.callback(os.unlink, name, dir_fd=directory_fd)
+                with os.fdopen(fd, "wb") as target:
+                    target.write(content)
+            rollback.pop_all()
+    finally:
+        os.close(directory_fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Directory for the two private benchmark PDFs")
@@ -125,9 +150,8 @@ def main():
     ref = json.loads(REFERENCE.read_text())
     chart = calculate_chart(BirthData(**ref["birth"], ephemeris_policy="strict_swiss"))
     tables = kp_tables(chart)
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "Saswad-KP-tables.pdf").write_bytes(kp_pdf(tables))
-    (args.output / "Saswad-KP-comparison.pdf").write_bytes(comparison_pdf(ref, tables, chart.metadata.julian_day_ut))
+    comparison = comparison_pdf(ref, tables, chart.metadata.julian_day_ut)
+    write_private_pdfs(args.output, kp_pdf(tables), comparison)
 
 
 if __name__ == "__main__":

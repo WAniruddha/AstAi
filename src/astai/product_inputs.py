@@ -66,9 +66,12 @@ def resolve_ephemeris_runtime(
 
 
 def calculation_request_signature(data: BirthData) -> str:
-    """Hash only calculation-driving chart inputs for Streamlit state tracking."""
+    """Identify the editable birth form values shared by a draft and a saved chart."""
 
-    payload = data.model_dump(mode="json")
+    payload = data.model_dump(mode="json", include={
+        "name", "date_of_birth", "time_of_birth", "place_name", "latitude", "longitude",
+        "elevation_m", "node_model", "varga_profile", "birth_time_uncertainty_seconds",
+    })
     canonical = json.dumps(
         payload,
         sort_keys=True,

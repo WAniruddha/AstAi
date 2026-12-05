@@ -122,7 +122,7 @@ def blind_record(report):
         rows += [TITLES[section.id], section.interpretation]
         if section.id == "synthesis" and report.chart_trace:
             rows.append(report.chart_trace)
-        rows += [f"{f.key} · {f.value}" for f in displayed_facts(section, facts)]
+        rows += [f"{f.key} · {f.value}" for f in displayed_facts(section, facts, report.chart_trace)]
         rows.append(section.limitation)
         if section.experiment:
             rows.append(section.experiment)

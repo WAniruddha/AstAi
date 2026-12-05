@@ -4,8 +4,11 @@ import base64
 from datetime import datetime, timezone
 from fractions import Fraction
 from functools import lru_cache
+import gzip
 from io import BytesIO
+import json
 from math import inf, nextafter
+from pathlib import Path
 import re
 from uuid import UUID
 from xml.etree import ElementTree
@@ -18,8 +21,9 @@ from astai.chart_explorer import diagrams
 from astai.engine import calculate_chart
 from astai.engine.astronomy import zodiac_point
 from astai.engine.nakshatra import sub_lords
-from astai.evidence import ProductBirthData, project_snapshot
+from astai.evidence import ChartSnapshot, ProductBirthData, project_snapshot
 from astai.guide_pdf import report_pdf
+from astai.kp import kp_tables
 from astai.life_pdf import life_pdf
 from astai.life_report import KIND as LIFE, generate_life, read_saved_life
 from astai.presentation import natal_positions, planetary_position_rows
@@ -204,6 +208,29 @@ def test_existing_chart_at_nakshatra_edge_shows_one_consistent_lord_chain():
     assert old.planets[0].nakshatra_lord == "Sun"
 
 
+def test_published_pune_guides_and_annexes_share_their_revisions_and_chart():
+    examples = Path(__file__).resolve().parents[1] / "docs/examples"
+    chart_ids = set()
+    for guide, annex, id_label in (("career-guide", "career-annex", "Revision"),
+                                   ("life-overview", "life-annex", "Report")):
+        revisions = set()
+        for name in (guide, annex):
+            pages = PdfReader(examples / f"{name}.pdf").pages
+            text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+            report_ids = re.findall(rf"{id_label} ([0-9a-f]{{32}})(?![0-9a-f])", text)
+            source_ids = re.findall(r"Source chart ([0-9a-f]{64})(?![0-9a-f])", text)
+            assert report_ids and source_ids, name
+            revisions.update(report_ids)
+            chart_ids.update(source_ids)
+            assert "Pune, Maharashtra, India" in text and "Birth 2000-02-29 00:00:01" in text
+            assert "18.520400°" in text and "73.856700°" in text and "backend Moshier" in text
+            assert "KP cuspal positions" in text and "KP planetary positions" in text
+            assert "D1 · Lagna" in text and "D9 · Navamsha" in text and "D10 · Dashamsha" in text
+            assert "kp.sub_lords" not in text and "Saswad" not in text
+        assert len(revisions) == 1
+    assert len(chart_ids) == 1
+
+
 def test_streamlit_positions_and_d1_legend(tmp_path, monkeypatch):
     from test_private_library_ui import calculate, start_app
 
@@ -226,37 +253,44 @@ def test_streamlit_positions_and_d1_legend(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "kind,key,generate_report,reopen",
-    [(CAREER, "guide", generate, read_saved), (LIFE, "life", generate_life, read_saved_life)],
+    "kind,key,generate_report,reopen,render",
+    [(CAREER, "guide", generate, read_saved, report_pdf),
+     (LIFE, "life", generate_life, read_saved_life, life_pdf)],
 )
-def test_historical_diagram_gains_owned_natal_data_without_rewriting_revision(
-    tmp_path, kind, key, generate_report, reopen
+def test_f6_reading_keeps_original_coverage_and_projects_owned_natal_display(
+    tmp_path, kind, key, generate_report, reopen, render
 ):
+    fixture = Path(__file__).parent / "fixtures/fictional_pune_f6.json.gz"
+    with gzip.open(fixture, "rt", encoding="utf-8") as stream:
+        archive = json.load(stream)
+    snapshot = ChartSnapshot.model_validate(archive["snapshot"])
+    old = archive[key]
     store, owner = PrivateStore(tmp_path), new_owner_key()
-    snapshot = pune()
     run = store.save(owner, snapshot)
-    report = generate_report(snapshot)
-    old = report.model_dump(mode="json")
-    del old["natal_positions"]
-    del old["kp"]
-    for d in old["diagrams"]:
-        del d["planet_markers"]
-    job = store.create_job(
-        owner,
-        run,
-        JobSpec(
-            kind=kind,
-            model_version="offline",
-            rule_version=report.rule_pack_hash,
-            template_version="historical",
-        ),
-    )
-    store.complete(
-        owner, store.claim(owner, job), ReportBody(sections={key: old}), revision_id=UUID(report.revision_id)
-    )
-    before = store.export_report(owner, report.revision_id, run)
-    restored = reopen(store, owner, run, report.revision_id)
-    assert restored.diagrams == report.diagrams and restored.draft == report.draft
-    assert restored.natal_positions == report.natal_positions
-    assert restored.kp == report.kp and len(restored.kp.cusps) == 12
-    assert store.export_report(owner, report.revision_id, run) == before
+    job = store.create_job(owner, run, JobSpec(kind=kind, model_version="offline",
+                           rule_version=old["rule_pack_hash"], template_version=old["template"]))
+    revision_id = old["revision_id"]
+    store.complete(owner, store.claim(owner, job), ReportBody(sections={key: old}), revision_id=UUID(revision_id))
+    before = store.export_report(owner, revision_id, run)
+    restored = reopen(store, owner, run, revision_id)
+    for field in ("revision_id", "chart_id", "snapshot_id", "created_at", "as_of", "draft", "evidence", "omissions"):
+        assert restored.model_dump(mode="json")[field] == old[field]
+    assert restored.kp is None
+    assert restored.natal_positions == natal_positions(snapshot.chart)
+    assert {"D1", "D9", "D10"} <= {chart.code for chart in restored.diagrams}
+    for annex in (True, False):
+        pages = PdfReader(BytesIO(render(restored, annex_only=annex))).pages
+        text = " ".join(" ".join(p.extract_text().split()) for p in pages)
+        assert "KP cuspal positions" not in text and "worksheet computed on demand" in text
+        assert "D1 · Lagna" in text and "Planetary positions" in text
+    owned = store.load(owner, run)
+    separate = kp_tables(owned.chart)
+    assert separate.chart_id == old["chart_id"] and len(separate.cusps) == len(separate.planets) == 12
+    fresh = generate_report(owned)
+    assert fresh.kp == separate and fresh.revision_id != revision_id
+    if kind == CAREER:
+        assert any(item.startswith("kp.sub_lords") for item in restored.omissions)
+        assert not any(item.startswith("kp.sub_lords") for item in fresh.omissions)
+        assert any(item.startswith("kp.significators") for item in fresh.omissions)
+    assert store.load(owner, run).model_dump(mode="json") == archive["snapshot"]
+    assert store.export_report(owner, revision_id, run) == before

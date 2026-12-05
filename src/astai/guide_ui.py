@@ -10,6 +10,7 @@ from astai.chart_ui import show_report_charts
 from astai.guide_pdf import report_pdf
 from astai.guide_provider import Provider
 from astai.guide_writer import TITLES, displayed_facts, period_convention, reading_label
+from astai.kp import ARCHIVED_KP_NOTE
 from astai.private_store import ExpiredJob
 from astai.private_ui import _local_store, widget_key
 
@@ -18,6 +19,8 @@ def _render(report, saved_at):
     st.caption(f"Revision {report.revision_id} · generated {report.created_at.isoformat()} · "
                f"{report.mode} · {report.backend} · calculation {report.chart_id[:12]} · snapshot {report.snapshot_id[:12]}")
     st.write(reading_label(report))
+    if report.kp is None:
+        st.caption(ARCHIVED_KP_NOTE)
     show_report_charts(report.diagrams, ("D1", "D9"))
     if report.mode == "offline fallback":
         st.info("The deterministic writer completed this guide after the provider was unavailable or its draft failed validation.")
@@ -29,9 +32,8 @@ def _render(report, saved_at):
             show_report_charts(report.diagrams, ("D10",))
             if report.chart_trace:
                 st.write(report.chart_trace)
-        if section.id != "synthesis" or not report.chart_trace:
-            for fact in displayed_facts(section, facts):
-                st.write(f"{fact.key} · {fact.value}")
+        for fact in displayed_facts(section, facts, report.chart_trace):
+            st.write(f"{fact.key} · {fact.value}")
         st.caption(section.limitation)
         if section.experiment:
             if section.id == "synthesis":

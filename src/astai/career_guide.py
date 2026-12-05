@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from astai.career_ledger import build_career_packet
 from astai.kp import kp_tables
 from astai.chart_explorer import CAREER_CHARTS, diagrams, restore_natal_markers, verified_natal_positions
-from astai.evidence import ChartSnapshot
+from astai.evidence import ChartSnapshot, KP_SIGNIFICATORS_LIMIT
 from astai.guide_provider import Provider, write
 from astai.storage_config import MAX_GUIDE_USD
 from astai.guide_writer import (
@@ -63,6 +63,9 @@ def generate(snapshot: ChartSnapshot, *, opt_in=False, provider=None, transport=
     timing_audited = any(a.code == "VIMSHOTTARI" and a.status not in ("WARNING", "NOT_COMPUTED")
                          for a in snapshot.chart.audit)
     omissions = dict(packet.omissions)
+    if "kp.sub_lords" in omissions:
+        del omissions["kp.sub_lords"]
+        omissions["kp.significators"] = KP_SIGNIFICATORS_LIMIT
     if not period_keys(snapshot):
         omissions.setdefault("vimshottari.MD_AD_PD", "Complete confirmed period chain unavailable at the chosen instant.")
     return ReportRevision(revision_id=uuid4().hex, chart_id=snapshot.chart_id, snapshot_id=snapshot.snapshot_id,
@@ -93,18 +96,13 @@ def read_saved(store: PrivateStore, owner: str, run: str, report: str) -> Report
     # Earlier career revisions stored selected facts only. Recover chart geometry
     # from the exact owned snapshot while keeping the original prose and rule record.
     missing_diagrams = "diagrams" not in revision.model_fields_set
-    missing_natal = missing_diagrams or "natal_positions" not in revision.model_fields_set
-    missing_kp = "kp" not in revision.model_fields_set
-    if missing_natal or missing_kp:
+    if missing_diagrams or "natal_positions" not in revision.model_fields_set:
         snapshot = store.load(owner, run)
         if (snapshot.chart_id, snapshot.snapshot_id) == (revision.chart_id, revision.snapshot_id):
-            if missing_natal:
-                positions = verified_natal_positions(snapshot.chart)
-                charts = (diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions)
-                          if missing_diagrams else restore_natal_markers(revision.diagrams, snapshot, positions))
-                revision = revision.model_copy(update={"diagrams": charts, "natal_positions": positions})
-            if missing_kp:
-                revision = revision.model_copy(update={"kp": kp_tables(snapshot.chart)})
+            positions = verified_natal_positions(snapshot.chart)
+            charts = (diagrams(snapshot.chart, snapshot.omissions, codes=CAREER_CHARTS, positions=positions)
+                      if missing_diagrams else restore_natal_markers(revision.diagrams, snapshot, positions))
+            revision = revision.model_copy(update={"diagrams": charts, "natal_positions": positions})
     return revision
 
 

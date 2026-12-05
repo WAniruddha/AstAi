@@ -29,7 +29,7 @@ from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
-TEMPLATE = "life-overview.en.v1.3"
+TEMPLATE = "life-overview.en.v1.4"
 
 
 class LifeChapter(Frozen):
@@ -414,18 +414,13 @@ def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -
         data["snapshot_id"],
     ):
         raise ValueError("Life revision identity conflict")
-    missing_natal = "natal_positions" not in report.model_fields_set
-    missing_kp = "kp" not in report.model_fields_set
-    if missing_natal or missing_kp:
+    if "natal_positions" not in report.model_fields_set:
         snapshot = store.load(owner, run)
         if (snapshot.chart_id, snapshot.snapshot_id) == (report.chart_id, report.snapshot_id):
-            if missing_natal:
-                positions = verified_natal_positions(snapshot.chart)
-                report = report.model_copy(update={
-                    "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
-                })
-            if missing_kp:
-                report = report.model_copy(update={"kp": kp_tables(snapshot.chart)})
+            positions = verified_natal_positions(snapshot.chart)
+            report = report.model_copy(update={
+                "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
+            })
     return report
 
 

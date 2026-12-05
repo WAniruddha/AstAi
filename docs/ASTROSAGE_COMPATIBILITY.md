@@ -4,9 +4,9 @@ AstAi uses external astrology software as a **compatibility reference**, not as 
 
 ## Saswad 2000 benchmark
 
-The supplied AstroSage PDF gives 27 August 2000, 13:37:00 IST (08:07:00 UTC), Saswad, at **18°32′ N, 74°00′ E** on page 2. Use **18.5333333333, 74.0** in a decimal coordinate form. Page 3 is the traditional Lahiri chart. At these coordinates the Lahiri ascendant is within 24 arcseconds of the printed 231°01′23″. Typing 18.32 decimal moves the first cusp by about 5′19″. Geocentric planetary positions use the birth instant independently of this latitude.
+The supplied AstroSage PDF gives 27 August 2000, 13:37:00 IST (08:07:00 UTC), Saswad, at **18°32′ N, 74°00′ E** on page 2. Use **18.5333333333, 74.0** in a decimal coordinate form. Page 3 is the traditional Lahiri chart. At these coordinates the Lahiri ascendant is within 24 arcseconds of the printed 231°01′23″. Typing 18.32 decimal increases the first cusp longitude by 319.88″ (5′19.88″). Geocentric planetary positions use the birth instant independently of this latitude.
 
-Page 44 is the KP New reference. It prints 23°46′32″ and local sidereal time 11:26:27. The mean-node positions agree with the report. The native natal Lagna chart and its traditional positions use Lahiri. The KP worksheet uses the AstroSage standalone calculator's published date convention, apparent geocentric tropical longitudes, Placidus cusps, and unrounded Vimshottari subdivisions. New calculations expose the planetary and lunar file identities in the audit and in the KP JSON. Older saved charts retain their recorded astronomy when reopened. [Sources and vendor methods](EPHEMERIS_SOURCES.md)
+Page 44 is the KP New reference. It prints 23°46′32″ and local sidereal time 11:26:27. The mean-node positions agree with the report. The native natal Lagna chart and its traditional positions use Lahiri. The KP worksheet uses the AstroSage standalone calculator's published date convention, apparent geocentric tropical longitudes, Placidus cusps, and unrounded Vimshottari subdivisions. New Swiss calculations include the identities of the planetary and lunar files in the audit and KP JSON when both files can be identified. Older saved charts retain their recorded astronomy when reopened. [Sources and vendor methods](EPHEMERIS_SOURCES.md)
 
 ### Measured agreement with page 44
 
@@ -25,9 +25,10 @@ Holding all settings fixed, switching between the pinned files and Moshier moves
 
 ### Reproduce the reference sheet
 
-The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs and all 24 printed rows. The evaluation produces a one-page AstAI worksheet and a two-page side-by-side comparison. Run from the repository on Python 3.11.
+The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs, all 24 printed rows and the two Swiss reference file identities. The evaluation produces a one-page AstAI worksheet and a two-page comparison. Run from the repository in a Python 3.11 environment with the project installed.
 
 ```bash
+set -eu
 mkdir -p .local/swiss-kp
 base_url=https://raw.githubusercontent.com/aloistr/swisseph/255717a309b3f14d1c7610baa1810b1d74510437/ephe
 curl --fail --location "$base_url/sepl_18.se1" -o .local/swiss-kp/sepl_18.se1
@@ -37,10 +38,12 @@ sha256sum --check <<'HASHES'
 1ca07bd67c24374d77226180c20a4f9996cba013697894810518e7eb582ca4f7  .local/swiss-kp/semo_18.se1
 HASHES
 export ASTAI_EPHE_PATH="$PWD/.local/swiss-kp"
-python evaluation/kp_reference.py /tmp/saswad-kp
+output=$(mktemp -d)
+SE_EPHE_PATH="$ASTAI_EPHE_PATH" python evaluation/kp_reference.py "$output"
+printf 'Private benchmark PDFs in %s\n' "$output"
 ```
 
-Both file headers identify DE441. The reference run used Swiss Ephemeris 2.10.03 with the `swiss` return flag. The desktop shortcut for this review uses the same pinned files, covering the app's current birth-date range. Other installations can compare the two audit hashes before comparing longitude. [Official data revision](https://github.com/aloistr/swisseph/tree/255717a309b3f14d1c7610baa1810b1d74510437/ephe)
+The comparison checks the `swiss` return flag and the names, DE441 releases and SHA-256 digests of both files actually opened. The recorded run used Swiss Ephemeris 2.10.03. Ordinary charts record their own backend and available file identities. Each benchmark run needs two unused filenames in an owner-private directory. Both PDFs are created with owner-only permissions. [Official data revision](https://github.com/aloistr/swisseph/tree/255717a309b3f14d1c7610baa1810b1d74510437/ephe)
 
 ## Mean versus True Rahu/Ketu
 

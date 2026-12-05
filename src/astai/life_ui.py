@@ -10,6 +10,7 @@ from astai.career_guide import JobPending
 from astai.chart_explorer import period_rows
 from astai.chart_ui import chart_image, show_report_charts
 from astai.chart_layout import house_rows
+from astai.kp import ARCHIVED_KP_NOTE
 from astai.life_pdf import life_pdf, period_label, timing_note
 from astai.life_report import KIND, generate_life, read_saved_life, saved_life
 from astai.private_store import ExpiredJob
@@ -61,6 +62,8 @@ def render_life(report, saved_at=None):
         f"written {report.created_at.isoformat()} · {report.mode} · {report.backend}"
     )
     st.caption(f"Chart saved {saved_at.isoformat()}" if saved_at else "Session chart")
+    if report.kp is None:
+        st.caption(ARCHIVED_KP_NOTE)
     show_report_charts(report.diagrams, ("D1", "D9"))
     evidence = {f.key: f for f in report.evidence}
     findings = {f.key: f for f in report.findings}

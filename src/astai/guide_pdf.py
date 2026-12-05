@@ -13,6 +13,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, TableStyle
 
+from astai.kp import ARCHIVED_KP_NOTE
 from astai.kp_pdf import kp_appendix
 from astai.chart_layout import ACCENT, BODY_KEY, INK, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_row, house_rows, position_appendix
 from astai.guide_writer import ReportRevision, TITLES, displayed_facts, period_convention, reading_label
@@ -73,9 +74,8 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
             else:
                 line(TITLES[section.id], head)
                 line(section.interpretation)
-            if section.id != "synthesis" or not report.chart_trace:
-                for fact in displayed_facts(section, evidence):
-                    line(f"{fact.key} · {fact.value}", small)
+            for fact in displayed_facts(section, evidence, report.chart_trace):
+                line(f"{fact.key} · {fact.value}", small)
             line(section.limitation, small)
             if section.experiment:
                 if section.id == "synthesis":
@@ -91,6 +91,8 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
 
     line("Technical annex", hero)
     line(f"Revision {report.revision_id}", small)
+    if report.kp is None:
+        line(ARCHIVED_KP_NOTE, small)
     if annex_only:
         story.append(chart_row(report.diagrams, ("D1", "D9")))
         key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]

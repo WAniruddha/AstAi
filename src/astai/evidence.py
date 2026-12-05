@@ -13,6 +13,7 @@ from astai.engine.constants import SIGN_LORDS, SIGNS
 from astai.models import BirthData, ChartResponse, DashaPeriod, VargaChart
 
 Nonblank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+KP_SIGNIFICATORS_LIMIT = "KP significators and event timing require rules beyond the calculated cusp and planet lord tables."
 
 
 class ProductBirthData(BirthData):
@@ -66,6 +67,10 @@ class ChartSnapshot(BaseModel):
     chart: ChartResponse
     facts: dict[str, ChartFact]
     omissions: dict[str, Omission]
+
+
+def chart_identifier(chart: ChartResponse) -> str:
+    return hashlib.sha256(chart.model_dump_json().encode()).hexdigest()
 
 
 def whole_sign_house_fact(sign: str, occupants: list[str], framework: str, sources: list[str],
@@ -164,7 +169,7 @@ def project_snapshot(
 
     facts = {}
     omissions = {
-        "kp.significators": Omission(reason="KP significators and event timing require rules beyond the calculated cusp and planet lord tables."),
+        "kp.significators": Omission(reason=KP_SIGNIFICATORS_LIMIT),
         "shadbala.total": Omission(reason="The integrated calculator has no complete strength profile."),
         "bhava_bala": Omission(reason="House strengths require verified strength components."),
         "jaimini": Omission(reason="Jaimini karakas and Arudha are unavailable in this engine."),
@@ -211,7 +216,7 @@ def project_snapshot(
         omissions["vimshottari.MD_AD_PD"] = Omission(reason="No audited, complete MD/AD/PD path covers this instant within the published timeline.")
 
     # Include actual chart content so changed ephemeris results cannot alias the same revision.
-    chart_id = hashlib.sha256(chart.model_dump_json().encode()).hexdigest()
+    chart_id = chart_identifier(chart)
     revision = f"career-chart.v1|kp-positions.v1|{chart_id}|{instant.isoformat()}|{coordinate_source}"
     return ChartSnapshot(
         chart_id=chart_id, snapshot_id=hashlib.sha256(revision.encode()).hexdigest(),

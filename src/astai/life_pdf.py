@@ -8,6 +8,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
+from astai.kp import ARCHIVED_KP_NOTE
 from astai.kp_pdf import kp_appendix
 from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows, position_appendix
 from astai.presentation import D1_MARKER_KEY
@@ -146,6 +147,8 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
         story.append(PageBreak())
     line("Technical annex", hero)
     identity()
+    if report.kp is None:
+        line(ARCHIVED_KP_NOTE, small)
     if annex_only:
         story.append(chart_row(report.diagrams, ("D1", "D9")))
         chart_key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]

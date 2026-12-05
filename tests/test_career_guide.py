@@ -53,6 +53,12 @@ def test_offline_real_catalogue_and_rendered_annex():
     _, annex = pdf_pages(report_pdf(r, annex_only=True))
     assert "Should I change roles?" in guide and "Technical annex" in guide
     assert "Should I change roles?" not in annex and "Rule coverage" in annex
+    house = next(f for f in r.evidence if f.key == "D1.H10")
+    house_line = f"{house.key} · {house.value}"
+    blind = evaluation.blind_record(r).split("Technical annex")[0]
+    assert blind.count(r.chart_trace) == 1 and house_line not in blind
+    without_trace = evaluation.blind_record(r.model_copy(update={"chart_trace": ""})).split("Technical annex")[0]
+    assert house_line in without_trace
     for text in [guide, annex]:
         assert r.revision_id in text and r.as_of.isoformat() in text
         for row in r.evidence:

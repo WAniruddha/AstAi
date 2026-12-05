@@ -4,6 +4,10 @@
   "source_sha256": "a8f3e5170b4599326b44f75151e9ef4d5863dc9e82eaffbd6b1058570550a327",
   "birth_page": 2,
   "kp_page": 44,
+  "swiss_reference_files": [
+    "sepl_18.se1 · DE441 · SHA-256 9f057b316b1890a7f9340d0bf92db96edbab4939dbcc54762b62f6a70a059eb0",
+    "semo_18.se1 · DE441 · SHA-256 1ca07bd67c24374d77226180c20a4f9996cba013697894810518e7eb582ca4f7"
+  ],
   "birth": {
     "place_name": "Saswad",
     "date_of_birth": "2000-08-27",

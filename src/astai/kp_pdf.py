@@ -19,14 +19,24 @@ def _pdf_text(text: str) -> str:
 def kp_appendix(tables: KPTables, heading: ParagraphStyle, small: ParagraphStyle):
     flow = [Paragraph("KP positions", heading), Paragraph(_pdf_text(tables.birth_settings()), small),
             Paragraph(_pdf_text(tables.settings()), small), Paragraph(_pdf_text(KP_KEY), small)]
-    for title, label, rows in (("KP cuspal positions", "Cusp", tables.cusps),
-                               ("KP planetary positions", "Planet", tables.planets)):
+    if tables.chart_id:
+        flow.append(Paragraph(_pdf_text(f"Source chart {tables.chart_id}"), small))
+    for title, label, rows, source in (("KP cuspal positions", "Cusp", tables.cusps, tables.cusp_source),
+                                       ("KP planetary positions", "Planet", tables.planets, tables.planet_source)):
         flow.append(Paragraph(title, heading))
         if not rows:
             flow.append(Paragraph("The source chart has no complete audited table for this group.", small))
             continue
         headers = (label, "Degree", "RASH", "NAK", "SUB", "SS")
-        cells = [headers, *[[_pdf_text(str(v)) for v in row.columns(label).values()] for row in rows]]
+        if source:
+            index_key = "house" if label == "Cusp" else "body"
+            note = (f"{source.audit_code} · {source.longitude_path} (match {index_key}) · "
+                    + ", ".join(source.offset_sources))
+            flow.append(Paragraph(_pdf_text(note), small))
+        cells = [headers]
+        for row in rows:
+            record = row.columns(label)
+            cells.append([_pdf_text(str(record[key])) for key in headers])
         flow.append(LongTable(cells, colWidths=(52, 89, 70, 70, 70, 70), repeatRows=1, hAlign="LEFT",
             style=TableStyle([
                 ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 9), ("FONT", (0, 1), (-1, -1), "Helvetica", 9),

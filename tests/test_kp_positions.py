@@ -1,9 +1,14 @@
 import base64
-from datetime import date
+from datetime import date, datetime, time, timezone
+from hashlib import sha256
 from io import BytesIO
 import json
 from math import nextafter
+import os
 from pathlib import Path
+import re
+import subprocess
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +17,8 @@ import swisseph as swe
 
 from astai.api import app
 from astai.engine import calculate_chart
-from astai.kp import absolute_dms, kp_new_ayanamsa, kp_row, kp_tables
+from astai.evidence import project_snapshot
+from astai.kp import KPTables, absolute_dms, kp_new_ayanamsa, kp_row, kp_tables
 from astai.kp_pdf import kp_pdf
 from astai.models import BirthData
 
@@ -55,13 +61,26 @@ def test_calculated_degrees_and_reference_disagreements_are_visible():
     chart = calculate_chart(BirthData(**BIRTH))
     tables = kp_tables(chart)
     assert tables.node_model == "mean"
+    assert tables.chart_id == project_snapshot(chart, datetime(2026, 12, 1, tzinfo=timezone.utc)).chart_id
     assert absolute_dms(tables.ayanamsa_degrees) == "023°46′32″"
     direct_cusps, _ = swe.houses_ex(chart.metadata.julian_day_ut, chart.input.latitude, chart.input.longitude, b"P", 0)
     mismatches = []
     for group in ("cusps", "planets"):
         actual = getattr(tables, group)
+        source = tables.cusp_source if group == "cusps" else tables.planet_source
+        assert source.audit_code == ("SIDEREAL_STANDARD" if group == "cusps" else "ASTRONOMY_COMPUTED")
+        assert any(a.code == source.audit_code and a.status in ("DERIVED", "COMPUTED") for a in chart.audit)
+        assert source.offset_sources == (("/metadata/ayanamsa_degrees", "/input/date_of_birth")
+                                         if group == "cusps" else ("/input/date_of_birth",))
         assert list(map(str, [r.label for r in actual])) == list(REFERENCE[group])
         for row in actual:
+            _, collection, index, field = row.source.split("/")
+            entry = getattr(chart, collection)[int(index)]
+            assert source.longitude_path.format(index=index) == row.source
+            if group == "cusps":
+                assert (entry.house, field) == (row.label, "longitude_sidereal")
+            else:
+                assert (entry.body, field) == (row.label, "longitude_tropical")
             printed, *lords = REFERENCE[group][str(row.label)]
             diff = abs((row.longitude - angle(printed) + 180) % 360 - 180) * 3600
             if group == "cusps":
@@ -80,6 +99,9 @@ def test_calculated_degrees_and_reference_disagreements_are_visible():
     assert mismatches == [(3, "ss", "Saturn", "Jupiter"), (9, "ss", "Saturn", "Jupiter")]
     assert tables.planets[1].sub == "Moon"
     assert list(tables.cusps[0].columns("Cusp")) == ["Cusp", "Degree", "RASH", "NAK", "SUB", "SS"]
+    archived = KPTables.model_validate(tables.model_dump(exclude={"chart_id", "cusp_source", "planet_source"}))
+    assert archived.chart_id is None and archived.planets == tables.planets
+    assert len(PdfReader(BytesIO(kp_pdf(archived))).pages) == 1
 
 
 def test_api_respects_node_model_and_optional_bodies_and_handles_missing_cusps():
@@ -98,18 +120,22 @@ def test_api_respects_node_model_and_optional_bodies_and_handles_missing_cusps()
     assert not kp_tables(incomplete).cusps and len(kp_tables(incomplete).planets) == 12
 
 
-def test_streamlit_and_private_download_use_the_same_rows(tmp_path, monkeypatch):
-    from test_private_library_ui import calculate, download, start_app
+def test_streamlit_and_private_download_use_page_44_named_columns(tmp_path, monkeypatch):
+    from test_private_library_ui import click, download, start_app
 
     monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path))
     monkeypatch.setenv("ASTAI_EPHE_PATH", "")
     ui = start_app()
-    calculate(ui, "KP reader test")
+    ui.selectbox(key="birth_place_Maharashtra").select("Pune").run()
+    ui.checkbox(key="exact_coordinates_Maharashtra_Pune").check().run()
+    ui.number_input(key="latitude_Maharashtra_Pune_True").set_value(BIRTH["latitude"])
+    ui.number_input(key="longitude_Maharashtra_Pune_True").set_value(BIRTH["longitude"])
+    ui.date_input[0].set_value(date.fromisoformat(BIRTH["date_of_birth"]))
+    ui.time_input[0].set_value(time.fromisoformat(BIRTH["time_of_birth"]))
+    ui.sidebar.text_input[0].input("KP column reference").run()
+    click(ui, "Calculate Kundali")
     assert any(tab.label == "KP system" for tab in ui.tabs)
     tables = kp_tables(ui.session_state["astai_chart"])
-    for label, rows in (("Cusp", tables.cusps), ("Planet", tables.planets)):
-        frame = next(d.value for d in ui.dataframe if list(d.value.columns) == list(rows[0].columns(label)))
-        assert frame.to_dict("records") == [r.columns(label) for r in rows]
     assert download(ui, "Download KP tables (JSON)") == tables.model_dump(mode="json")
     link = next(m.value for m in ui.markdown if "Download KP tables (PDF)" in m.value)
     content = base64.b64decode(link.split("base64,")[1].split('"')[0])
@@ -118,6 +144,98 @@ def test_streamlit_and_private_download_use_the_same_rows(tmp_path, monkeypatch)
     assert len(pages) == 1
     text = pages[0].extract_text()
     assert "KP cuspal positions" in text and "KP planetary positions" in text and "Pluto" in text
+    assert tables.chart_id in text and "/input/date_of_birth" in text and "/metadata/ayanamsa_degrees" in text
+    assert "SIDEREAL_STANDARD" in text and "ASTRONOMY_COMPUTED" in text
+    lines = [line.split() for line in pages[0].extract_text(extraction_mode="layout").splitlines()]
+    for label, group, identifier, tolerance in (("Cusp", "cusps", 4, 25), ("Planet", "planets", "Sun", 77)):
+        headers = [label, "Degree", "RASH", "NAK", "SUB", "SS"]
+        frame = next(d.value for d in ui.dataframe if list(d.value.columns) == headers)
+        assert frame.to_dict("records") == [r.columns(label) for r in getattr(tables, group)]
+        screen_row = frame.loc[frame[label] == identifier].iloc[0]
+        cells = next(row for row in lines[lines.index(headers) + 1:] if row[:1] == [str(identifier)])
+        pdf_row = dict(zip(headers, cells, strict=True))
+        printed, *lords = REFERENCE[group][str(identifier)]
+        for row in (screen_row, pdf_row):
+            assert [row[k] for k in headers[2:]] == [LORDS[k] for k in lords]
+            dms = re.fullmatch(r"(\d{3})°(\d{2})['′](\d{2})[\"″]", row["Degree"])
+            assert dms and abs(angle("-".join(dms.groups())) - angle(printed)) * 3600 < tolerance
+
+
+def test_private_benchmark_outputs_preserve_existing_files(tmp_path):
+    from evaluation.kp_reference import write_private_pdfs
+
+    output = tmp_path / "private"
+    previous_umask = os.umask(0o022)
+    try:
+        write_private_pdfs(output, b"fictional worksheet", b"fictional comparison")
+    finally:
+        os.umask(previous_umask)
+    worksheet = output / "Saswad-KP-tables.pdf"
+    comparison = output / "Saswad-KP-comparison.pdf"
+    assert output.stat().st_mode & 0o777 == 0o700
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in (worksheet, comparison))
+    with pytest.raises(FileExistsError):
+        write_private_pdfs(output, b"rerun", b"rerun")
+    assert worksheet.read_bytes() == b"fictional worksheet" and comparison.read_bytes() == b"fictional comparison"
+    worksheet.unlink()
+    comparison.unlink()
+    sentinel = tmp_path / "existing"
+    sentinel.write_bytes(b"existing")
+    comparison.symlink_to(sentinel)
+    with pytest.raises(FileExistsError):
+        write_private_pdfs(output, b"new", b"new")
+    assert not worksheet.exists() and comparison.is_symlink() and sentinel.read_bytes() == b"existing"
+    comparison.unlink()
+    link = tmp_path / "link"
+    link.symlink_to(output, target_is_directory=True)
+    with pytest.raises(OSError):
+        write_private_pdfs(link, b"new", b"new")
+    output.chmod(0o755)
+    with pytest.raises(PermissionError):
+        write_private_pdfs(output, b"new", b"new")
+    assert not list(output.iterdir())
+
+
+def test_moshier_worksheet_is_available_but_ineligible_for_pinned_comparison(tmp_path, monkeypatch):
+    from evaluation.kp_reference import comparison_pdf
+
+    monkeypatch.setenv("SE_EPHE_PATH", str(tmp_path))
+    chart = calculate_chart(BirthData(**BIRTH))
+    tables = kp_tables(chart)
+    assert tables.backend == "moshier" and len(tables.planets) == 12
+    with pytest.raises(ValueError, match="requires the pinned DE441"):
+        comparison_pdf(REFERENCE, tables, chart.metadata.julian_day_ut)
+
+
+def test_saswad_benchmark_checks_both_opened_files_before_writing(tmp_path):
+    configured = Path(os.environ.get("ASTAI_EPHE_PATH") or ".local/swiss-kp").resolve()
+    files = [configured / name for name in ("sepl_18.se1", "semo_18.se1")]
+    if not all(f.is_file() and sha256(f.read_bytes()).hexdigest() == identity.split()[-1]
+               for f, identity in zip(files, REFERENCE["swiss_reference_files"], strict=True)):
+        pytest.skip("Install the documented Saswad DE441 pair to replay the file-backed comparison")
+
+    env = {**os.environ, "ASTAI_EPHE_PATH": str(configured), "SE_EPHE_PATH": str(configured)}
+    output = tmp_path / "benchmark"
+    output.mkdir(mode=0o700)
+    command = [sys.executable, "evaluation/kp_reference.py", str(output)]
+    subprocess.run(command, env=env, check=True)
+    assert len(PdfReader(output / "Saswad-KP-tables.pdf").pages) == 1
+    pages = PdfReader(output / "Saswad-KP-comparison.pdf").pages
+    assert len(pages) == 2 and "94 of 96" in pages[1].extract_text()
+
+    alternate = tmp_path / "alternate"
+    alternate.mkdir()
+    env["SE_EPHE_PATH"] = str(alternate)
+    rejected = tmp_path / "rejected"
+    for changed in files:
+        for f in files:
+            data = bytearray(f.read_bytes())
+            if f == changed:
+                data[-1] ^= 1
+            (alternate / f.name).write_bytes(data)
+        result = subprocess.run([*command[:-1], str(rejected)], env=env, capture_output=True, text=True)
+        assert result.returncode and "requires the pinned DE441" in result.stderr
+        assert not rejected.exists()
 
 
 def test_file_identity_is_portable_and_tracks_content(tmp_path, monkeypatch):

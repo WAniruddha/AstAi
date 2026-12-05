@@ -99,7 +99,9 @@ def test_lahiri_ascendant_at_report_coordinates(reference, chart):
     assert chart.ascendant.sign == expected["sign"] == "Scorpio"
     assert _angular_diff_arcseconds(chart.ascendant.longitude_sidereal, expected["longitude"]) < 24
     decimal = calculate_chart(_birth_data(reference, latitude=18.32))
-    assert _angular_diff_arcseconds(decimal.ascendant.longitude_sidereal, expected["longitude"]) > 300
+    printed_cusp = next(c.longitude_sidereal for c in chart.placidus_cusps if c.house == 1)
+    decimal_cusp = next(c.longitude_sidereal for c in decimal.placidus_cusps if c.house == 1)
+    assert (decimal_cusp - printed_cusp) * 3600 == pytest.approx(319.88, abs=0.5)
 
 
 def test_mean_and_true_rahu_are_materially_different_for_saswad_reference(

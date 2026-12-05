@@ -6,11 +6,15 @@ from math import floor
 from astai.chart_explorer import audited
 from astai.engine.constants import BODIES, SIGN_LORDS, SIGNS, VEDIC_BODIES, VIMSHOTTARI_LORDS
 from astai.engine.nakshatra import nakshatra_pada, sub_lords, zodiac_longitude
+from astai.evidence import chart_identifier
 from astai.models import ChartResponse, Frozen
 
 KP_PROFILE = "KP New (AstroSage date convention)"
 KP_KEY = ("Degree is absolute longitude from 000° Aries. RASH is the sign lord, NAK the nakshatra "
           "lord, SUB the sub lord and SS the sub-sub lord.")
+ARCHIVED_KP_NOTE = ("This revision recorded its reading and omissions before the KP worksheet was available. "
+                    "Any missing natal display data comes from its saved chart. Open KP system for a separate "
+                    "worksheet computed on demand from that chart.")
 
 
 def kp_new_ayanamsa(day: date) -> float:
@@ -59,6 +63,19 @@ def kp_row(label: int | str, longitude: float, source: str) -> KPRow:
                  sub=sub, ss=ss, source=source)
 
 
+class KPTableSource(Frozen):
+    longitude_path: str
+    offset_sources: tuple[str, ...]
+    audit_code: str
+
+
+CUSP_SOURCE = KPTableSource(longitude_path="/placidus_cusps/{index}/longitude_sidereal",
+                            offset_sources=("/metadata/ayanamsa_degrees", "/input/date_of_birth"),
+                            audit_code="SIDEREAL_STANDARD")
+PLANET_SOURCE = KPTableSource(longitude_path="/planets/{index}/longitude_tropical",
+                              offset_sources=("/input/date_of_birth",), audit_code="ASTRONOMY_COMPUTED")
+
+
 class KPTables(Frozen):
     profile: str = KP_PROFILE
     house_system: str = "Placidus"
@@ -74,6 +91,9 @@ class KPTables(Frozen):
     longitude: float
     cusps: tuple[KPRow, ...]
     planets: tuple[KPRow, ...]
+    chart_id: str | None = None
+    cusp_source: KPTableSource | None = None
+    planet_source: KPTableSource | None = None
 
     def settings(self) -> str:
         backend = {"swiss": "Swiss files", "moshier": "Moshier", "jpl": "JPL files"}.get(self.backend, self.backend)
@@ -92,7 +112,7 @@ def kp_tables(chart: ChartResponse) -> KPTables:
     meta = chart.metadata
     offset = kp_new_ayanamsa(chart.input.date_of_birth)
     cusps, planets = [], []
-    if audited(chart, "SIDEREAL_STANDARD") and meta.ayanamsa.lower() == "lahiri" and meta.secondary_cusp_system == "placidus":
+    if audited(chart, CUSP_SOURCE.audit_code) and meta.ayanamsa.lower() == "lahiri" and meta.secondary_cusp_system == "placidus":
         by_house = {c.house: (i, c) for i, c in enumerate(chart.placidus_cusps)}
         if len(chart.placidus_cusps) == 12 and set(by_house) == set(range(1, 13)):
             # The stored sidereal Placidus cusps used this chart's apparent Lahiri
@@ -100,17 +120,19 @@ def kp_tables(chart: ChartResponse) -> KPTables:
             for house in range(1, 13):
                 index, cusp = by_house[house]
                 tropical = cusp.longitude_sidereal + meta.ayanamsa_degrees
-                cusps.append(kp_row(house, tropical - offset, f"/placidus_cusps/{index}/longitude_sidereal"))
-    if audited(chart, "ASTRONOMY_COMPUTED"):
+                cusps.append(kp_row(house, tropical - offset, CUSP_SOURCE.longitude_path.format(index=index)))
+    if audited(chart, PLANET_SOURCE.audit_code):
         by_body = {p.body: (i, p) for i, p in enumerate(chart.planets)}
         bodies = BODIES if chart.input.include_outer_planets else VEDIC_BODIES
         if len(chart.planets) == len(bodies) and set(by_body) == set(bodies):
             for body in bodies:
                 index, planet = by_body[body]
-                planets.append(kp_row(body, planet.longitude_tropical - offset, f"/planets/{index}/longitude_tropical"))
+                planets.append(kp_row(body, planet.longitude_tropical - offset, PLANET_SOURCE.longitude_path.format(index=index)))
     files = next((tuple(a.message.splitlines()) for a in chart.audit
                   if a.code == "EPHEMERIS_FILES" and a.status == "COMPUTED"), ())
-    return KPTables(ephemeris_files=files, ayanamsa_degrees=offset, backend=meta.actual_ephemeris_backend,
+    return KPTables(chart_id=chart_identifier(chart), cusp_source=CUSP_SOURCE if cusps else None,
+                    planet_source=PLANET_SOURCE if planets else None,
+                    ephemeris_files=files, ayanamsa_degrees=offset, backend=meta.actual_ephemeris_backend,
                     library_version=meta.ephemeris_library_version, node_model=chart.input.node_model,
                     local_datetime=meta.local_datetime, utc_datetime=meta.utc_datetime,
                     place_name=chart.input.place_name, latitude=chart.input.latitude, longitude=chart.input.longitude,
