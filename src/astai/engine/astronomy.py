@@ -9,11 +9,10 @@ import swisseph as swe
 
 from astai.engine.constants import (
     NAKSHATRAS,
-    NAKSHATRA_SPAN,
-    PADA_SPAN,
     SIGNS,
     VIMSHOTTARI_LORDS,
 )
+from astai.engine.nakshatra import nakshatra_pada, zodiac_longitude
 from astai.models import (
     AngularPoint,
     BirthData,
@@ -69,11 +68,9 @@ def _dms(degrees_within_sign: float) -> DMS:
 def zodiac_point(longitude: float) -> ZodiacPoint:
     """Map a sidereal longitude to sign, Nakshatra, Pada and star lord."""
 
-    longitude %= 360.0
+    longitude = zodiac_longitude(longitude)
     sign_index = min(int(longitude // 30.0), 11)
-    nakshatra_index = min(int(longitude // NAKSHATRA_SPAN), 26)
-    offset = longitude - nakshatra_index * NAKSHATRA_SPAN
-    pada = min(int(offset // PADA_SPAN) + 1, 4)
+    nakshatra_index, pada = nakshatra_pada(longitude)
 
     return ZodiacPoint(
         longitude_sidereal=longitude,

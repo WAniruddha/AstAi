@@ -7,6 +7,7 @@ from reportlab.graphics import renderSVG
 import streamlit as st
 
 from astai.chart_layout import BODY_KEY, ORIENTATION, SIGN_KEY, chart_drawing, house_rows
+from astai.presentation import D1_MARKER_KEY
 
 
 def chart_image(chart):
@@ -15,6 +16,8 @@ def chart_image(chart):
     label = escape(f"{chart.code} Whole Sign chart, North Indian layout, ascendant in {chart.ascendant}.", quote=True)
     st.markdown(f'<img src="data:image/svg+xml;base64,{payload}" alt="{label}" '
                 'style="width:100%;max-width:360px">', unsafe_allow_html=True)
+    if chart.code == "D1":
+        st.caption(D1_MARKER_KEY if chart.planet_markers is not None else "D1 planetary markers unavailable.")
 
 
 def show_diagram(chart):

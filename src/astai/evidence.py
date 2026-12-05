@@ -172,7 +172,7 @@ def project_snapshot(
 
     facts = {}
     omissions = {
-        "kp.sub_lords": Omission(reason="KP planet and cusp subdivisions require a distinct KP profile."),
+        "kp.sub_lords": Omission(reason="The planetary positions table uses Lahiri. KP planet and cusp subdivisions require the separate Krishnamurti ayanamsa."),
         "kp.significators": Omission(reason="Lahiri Placidus cusps alone do not supply KP subdivisions or significators."),
         "shadbala.total": Omission(reason="The integrated calculator has no complete strength profile."),
         "bhava_bala": Omission(reason="House strengths require verified strength components."),

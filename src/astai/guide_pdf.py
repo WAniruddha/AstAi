@@ -13,7 +13,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, TableStyle
 
-from astai.chart_layout import ACCENT, BODY_KEY, INK, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_row, house_rows
+from astai.chart_layout import ACCENT, BODY_KEY, INK, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_row, house_rows, position_appendix
 from astai.guide_writer import ReportRevision, TITLES, displayed_facts, period_convention, reading_label
 
 FONT = Path(reportlab.__file__).parent / "fonts"
@@ -94,6 +94,7 @@ def report_pdf(report: ReportRevision, *, annex_only=False, saved_at: datetime |
         story.append(chart_row(report.diagrams, ("D1", "D9")))
         key = [Paragraph(escape(text), small) for text in (ORIENTATION, SIGN_KEY, BODY_KEY)]
         story.append(chart_row(report.diagrams, ("D10",), alongside=key))
+    story.extend(position_appendix(report.natal_positions, head, small))
     if report.diagrams:
         line("Chart house tables", head)
         columns = []

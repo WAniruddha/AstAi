@@ -22,6 +22,7 @@ from astai.guide_writer import reading_label
 from astai.life_pdf import life_pdf
 from astai.life_report import generate_life
 from astai.private_store import JobSpec, PrivateStore, ReportBody, new_owner_key
+from astai.presentation import planet_label
 
 
 CASES = json.loads((Path(__file__).parent / "synthetic" / "career_worked_examples.json").read_text())
@@ -113,6 +114,7 @@ def test_dense_and_empty_labels_fit_the_correct_fixed_house():
         return min(sides) >= 0 or max(sides) <= 0
 
     size = 210
+    labels = {body: planet_label(body, flags, compact=True) for body, flags in chart.planet_markers.items()}
     for crowded in range(1, 13):
         cells = tuple(c.model_copy(update={"bodies": BODIES if c.house == crowded else ()}) for c in chart.cells)
         drawing = chart_drawing(chart.model_copy(update={"cells": cells}), size, caption=False)
@@ -127,4 +129,6 @@ def test_dense_and_empty_labels_fit_the_correct_fixed_house():
             assert len(matches) == 1
             found[matches[0]].extend(item.text.split())
         for cell in cells:
-            assert Counter(found[cell.house]) == Counter([str(SIGNS.index(cell.sign)+1), *(body[:2] for body in cell.bodies)])
+            assert Counter(found[cell.house]) == Counter(
+                [str(SIGNS.index(cell.sign)+1), *(labels.get(body, body[:2]) for body in cell.bodies)]
+            )

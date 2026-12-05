@@ -16,7 +16,7 @@ from astai.private_ui import current_snapshot, download_json, library, session_g
 from astai.storage_config import storage_config, storage_directory
 from astai.india_places import INDIA_TIMEZONE
 from astai.intake_ui import birthplace_controls, compare_source_settings, finish_review, intake_key, pdf_upload, show_sources
-from astai.presentation import lagna_house_rows, planetary_position_rows
+from astai.presentation import D1_MOTION_NOTE, SUB_LORD_METHOD, combustion_note, lagna_house_rows, natal_positions, planetary_position_rows
 from astai.product_inputs import (
     D7_METHOD_OPTIONS,
     birth_date_bounds,
@@ -235,6 +235,7 @@ with career_tab:
 
 
 def _render_positions():
+    st.caption(SUB_LORD_METHOD)
     st.dataframe(
         planetary_position_rows(chart),
         use_container_width=True,
@@ -245,7 +246,11 @@ def _render_d1():
     st.subheader("Lagna (D1) · Whole Sign")
     for diagram in diagrams(chart, snapshot.omissions if snapshot else (), codes=("D1",)):
         chart_image(diagram)
+        note = combustion_note(natal_positions(chart)) if diagram.planet_markers is not None else ""
+        if note:
+            st.caption(note)
     st.caption("Primary Parashari Rashi framework. This is intentionally separate from Bhava/Chalit.")
+    st.caption(D1_MOTION_NOTE)
     st.dataframe(
         lagna_house_rows(chart),
         use_container_width=True,

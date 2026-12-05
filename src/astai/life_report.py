@@ -17,15 +17,18 @@ from astai.chart_explorer import (
     diagrams,
     period_gaps,
     period_rows,
+    restore_natal_markers,
+    verified_natal_positions,
 )
 from astai.evidence import ChartSnapshot, PlacementEvidence, whole_sign_house_fact
 from astai.guide_writer import EvidenceLine, Frozen, evidence_line, period_keys, planet_in_sentence, validate_sections
 from astai.private_store import JobSpec, PrivateStore, ReportBody
+from astai.presentation import NatalPosition
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 
 KIND = "life-overview.v1"
-TEMPLATE = "life-overview.en.v1.1"
+TEMPLATE = "life-overview.en.v1.2"
 
 
 class LifeChapter(Frozen):
@@ -91,6 +94,7 @@ class LifeRevision(Frozen):
     timeline: tuple[PeriodRow, ...]
     subperiods: tuple[PeriodRow, ...]
     diagrams: tuple[ChartDiagram, ...]
+    natal_positions: tuple[NatalPosition, ...] = ()
     omissions: tuple[str, ...]
     period_omissions: tuple[str, ...] = ()
 
@@ -342,7 +346,8 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
             else None
         )
         checkpoints.append(LifeCheckpoint(title=label, instant=instant, period=md, reflection=prompt))
-    available = diagrams(chart, snapshot.omissions)
+    positions = verified_natal_positions(chart)
+    available = diagrams(chart, snapshot.omissions, positions=positions)
     period_omissions = []
     if not majors:
         period_omissions.append("No audited major-period timeline is available.")
@@ -387,6 +392,7 @@ def generate_life(snapshot: ChartSnapshot) -> LifeRevision:
         timeline=majors,
         subperiods=subs,
         diagrams=available,
+        natal_positions=positions,
         omissions=tuple(omissions),
         period_omissions=tuple(period_omissions),
     )
@@ -405,6 +411,13 @@ def read_saved_life(store: PrivateStore, owner: str, run: str, report_id: str) -
         data["snapshot_id"],
     ):
         raise ValueError("Life revision identity conflict")
+    if "natal_positions" not in report.model_fields_set:
+        snapshot = store.load(owner, run)
+        if (snapshot.chart_id, snapshot.snapshot_id) == (report.chart_id, report.snapshot_id):
+            positions = verified_natal_positions(snapshot.chart)
+            report = report.model_copy(update={
+                "diagrams": restore_natal_markers(report.diagrams, snapshot, positions), "natal_positions": positions,
+            })
     return report
 
 

@@ -10,6 +10,8 @@ The revised downloads start from the same F7 calculation at `4962688`. Both repo
 
 For this round, read those two pages and describe the chart observation, one practical action and the decision to keep open. An astrologer can then examine the three career cases and the work chapter’s matching case and counterexample. Each case identifies its proposed rule, evidence, source and limit. Record a named decision for the exact rule revision before promoting a reading. [Review worksheet](examples/chart-first-review.txt)
 
+The Pune pilot also provides a calculation check before interpretation review. Open **Charts and periods → Natal charts → Planetary positions**. Mercury’s star, sub and sub-sub lords are Rahu, Mars and Rahu. In **Lagna (D1)**, Mercury carries R and C, and Saturn carries Db. The PDF annexes reproduce the lord table and give Mercury’s separation from the Sun and its retrograde combustion limit. [Career technical annex](examples/career-annex.pdf) · [Life technical annex](examples/life-annex.pdf)
+
 ## Original F7 human evaluation
 
 1. **Product reader.** Open each of the 60 coded guides in `blind/`. In a private copy of the ratings sheet, record the code and reviewer, then score clarity, specificity, practical value and handling of uncertainty from 1 to 5. Use 1 for unusable, 3 for usable with revision and 5 for clear and usable as written. Give a concrete reason and record any critical error. Separately read the ordinary pilot career and life PDFs with the review gates in effect and record whether the omissions and practical exercises are understandable.

@@ -44,9 +44,11 @@ Production deployment should still configure verified Swiss Ephemeris data files
 ### Product chart presentation
 
 - `ASC (Ascendant)` is the first row in **Planetary positions**.
+- **Star Lord**, **Sub Lord** and **Sub Sub Lord** use the displayed chart’s unrounded Lahiri sidereal longitude, including for the ascendant. Subdivisions start with their parent lord and follow Vimshottari proportions. An exact boundary belongs to the following interval. A sub crossing a sign boundary retains its full span. The career and life technical annexes include the positions table. [Subdivision reference tables](https://ftpmirror.your.org/pub/wikimedia/images/wikipedia/commons/7/7b/KRISHNAMURTHI_PADATHI_-_THE_SUB_SUBS.pdf)
 - Uranus, Neptune and Pluto are always included by the Streamlit product as non-classical chart bodies and therefore propagate through D1, Bhava/Chalit and the divisional-chart placement tables.
 - Traditional algorithms remain free to restrict themselves to their declared classical contributors; outer planets are not silently treated as classical planets.
 - The D1 tab is labelled **Lagna (D1)**.
+- D1 uses **Ex** for exalted, **Db** for debilitated, **R** for retrograde and **C** for combust. A planet can carry several markers. R uses negative longitude speed and is implicit for the mean lunar nodes. V3.1 K3 assigns the seven classical bodies their dignity, with exaltation in the first 3° of Taurus for the Moon and the first 15° of Virgo for Mercury. Under K5 a planet is combust at or inside its limit on the shorter arc from the Sun. The limits are Moon 12°, Mars 17°, Mercury 14° (12° retrograde), Jupiter 11°, Venus 10° (8° retrograde) and Saturn 15°. [AstAI calculation conventions, §3.1 and K3/K5](AC%20%20%20Z%2B%20%20%20V3.1%20%20%20Kundali%20Master%20Prompt%20V3.1%20%20%20261115%20%20%2011.md)
 - The Moon-sign house is marked with `★` and the Ascendant/Lagna is stated in a small footnote below the D1 table.
 
 ## Calculator v0.5 capabilities

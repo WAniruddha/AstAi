@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from astai.engine.constants import SIGNS
 from astai.engine.vargas import SPEC_BY_CODE
 from astai.models import ChartResponse, DashaPeriod, Frozen
+from astai.presentation import Marker, NatalPosition, natal_positions
 
 
 CAREER_CHARTS = ("D1", "D9", "D10")
@@ -29,6 +30,13 @@ class ChartDiagram(Frozen):
     source: str
     cells: tuple[SignCell, ...]
     sensitivity: str | None
+    planet_markers: dict[str, tuple[Marker, ...]] | None = None
+
+
+def verified_natal_positions(chart: ChartResponse) -> tuple[NatalPosition, ...]:
+    if audited(chart, "ASTRONOMY_COMPUTED") and audited(chart, "SIDEREAL_STANDARD"):
+        return natal_positions(chart)
+    return ()
 
 
 def available_vargas(chart: ChartResponse, omissions=()):
@@ -60,7 +68,7 @@ def available_vargas(chart: ChartResponse, omissions=()):
     return available
 
 
-def diagrams(chart: ChartResponse, omissions=(), *, codes=None) -> tuple[ChartDiagram, ...]:
+def diagrams(chart: ChartResponse, omissions=(), *, codes=None, positions=None) -> tuple[ChartDiagram, ...]:
     result = []
     for index, v in available_vargas(chart, omissions).values():
         if codes is not None and v.varga not in codes:
@@ -73,6 +81,11 @@ def diagrams(chart: ChartResponse, omissions=(), *, codes=None) -> tuple[ChartDi
             )
             for i, sign in enumerate(SIGNS)
         )
+        markers = None
+        if v.varga == "D1":
+            rows = verified_natal_positions(chart) if positions is None else positions
+            if rows:
+                markers = {p.body: p.markers for p in rows if p.markers}
         result.append(
             ChartDiagram(
                 code=v.varga,
@@ -82,9 +95,22 @@ def diagrams(chart: ChartResponse, omissions=(), *, codes=None) -> tuple[ChartDi
                 source=f"/shodashavarga/{index}",
                 cells=cells,
                 sensitivity=v.sensitivity_note,
+                planet_markers=markers,
             )
         )
     return tuple(result)
+
+
+def restore_natal_markers(charts: tuple[ChartDiagram, ...], snapshot, positions) -> tuple[ChartDiagram, ...]:
+    """Enrich only a matching historical D1. The caller checks the owned snapshot identity."""
+    natal = diagrams(snapshot.chart, snapshot.omissions, codes=("D1",), positions=positions)
+    if not natal:
+        return charts
+    return tuple(
+        chart.model_copy(update={"planet_markers": natal[0].planet_markers})
+        if chart.code == "D1" and chart.cells == natal[0].cells and chart.ascendant == natal[0].ascendant
+        else chart for chart in charts
+    )
 
 
 class PeriodRow(Frozen):

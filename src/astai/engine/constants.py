@@ -3,6 +3,15 @@ SIGNS = (
     "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
 )
 
+# V3.1 K3, in exaltation/debilitation order. D1 also distinguishes the degree
+# ranges occupied by Moolatrikona and own sign for the Moon and Mercury.
+DIGNITY_SIGNS = {
+    "Sun": ("Aries", "Libra"), "Moon": ("Taurus", "Scorpio"),
+    "Mars": ("Capricorn", "Cancer"), "Mercury": ("Virgo", "Pisces"),
+    "Jupiter": ("Cancer", "Capricorn"), "Venus": ("Pisces", "Virgo"),
+    "Saturn": ("Libra", "Aries"),
+}
+
 NAKSHATRAS = (
     "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra",
     "Punarvasu", "Pushya", "Ashlesha", "Magha", "Purva Phalguni",

@@ -8,7 +8,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
-from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows
+from astai.chart_layout import BODY_KEY, NAMES, ORIENTATION, PALE, SIGN_KEY, chart_drawing, chart_row, house_rows, position_appendix
+from astai.presentation import D1_MARKER_KEY
 from astai.guide_pdf import ACCENT, INK
 from astai.life_report import LifeRevision
 
@@ -151,6 +152,7 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
     line(f"{report.engine_version} · {report.backend} · {report.method_profile} · {report.precision}", small)
     line(f"{report.template} · {report.draft.schema_version} · validator {report.validator}", small)
     line("Rule pack " + report.rule_pack_hash, small)
+    story.extend(position_appendix(report.natal_positions, heading, small))
     line("Chapter evidence", heading)
     table(
         ("Fact", "Value", "Framework, method, audit and chart source"),
@@ -193,6 +195,8 @@ def life_pdf(report: LifeRevision, *, annex_only=False, saved_at=None):
             line(d.sensitivity, small)
         line(f"Ascendant in {d.ascendant}", small)
         story.append(chart_drawing(d, caption=False))
+        if d.planet_markers is not None:
+            line(D1_MARKER_KEY, small)
         story.append(Spacer(1, 10))
         table(
             ("House", "Sign", "Occupants"),
