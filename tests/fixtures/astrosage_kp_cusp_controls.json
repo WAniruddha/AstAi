@@ -1,0 +1,66 @@
+[
+  {
+    "source_url": "https://www.astrosage.com/pdf/vedic-report-en.pdf",
+    "source_sha256": "6ca77e4dc48f1b4174f5311e161adaf0417be11c96af815bfd35735824a3a837",
+    "birth_page": 2,
+    "kp_page": 109,
+    "birth": {
+      "place_name": "Delhi",
+      "date_of_birth": "1978-08-23",
+      "time_of_birth": "23:53:18",
+      "latitude": 28.666666666666668,
+      "longitude": 77.21666666666667,
+      "timezone": "Asia/Kolkata"
+    },
+    "printed_sidereal_time": "21:38:53",
+    "printed_obliquity_dms": "023-26-31",
+    "printed_ayanamsa": "KP",
+    "printed_ayanamsa_dms": "023-28-06",
+    "cusps": {
+      "1": ["045-35-37", "VEN", "MON", "JUP", "RAH"],
+      "2": ["070-03-35", "MER", "RAH", "JUP", "MON"],
+      "3": ["093-13-51", "MON", "JUP", "RAH", "MAR"],
+      "4": ["118-53-48", "MON", "MER", "SAT", "VEN"],
+      "5": ["150-17-12", "MER", "SUN", "RAH", "MER"],
+      "6": ["187-50-31", "VEN", "RAH", "RAH", "KET"],
+      "7": ["225-35-37", "MAR", "SAT", "JUP", "MER"],
+      "8": ["250-03-35", "JUP", "KET", "SAT", "KET"],
+      "9": ["273-13-51", "SAT", "SUN", "SAT", "SAT"],
+      "10": ["298-53-48", "SAT", "MAR", "SAT", "VEN"],
+      "11": ["330-17-12", "JUP", "JUP", "MON", "KET"],
+      "12": ["007-50-31", "MAR", "KET", "JUP", "SAT"]
+    }
+  },
+  {
+    "source_url": "https://www.hindikundli.com/pdf/vedic-report-en.pdf",
+    "source_sha256": "7004bd1ac5e77a0c57655b9b9ef9efb3fde6012f9ce0ddc2364db5ee6b0dba09",
+    "birth_page": 2,
+    "kp_page": 94,
+    "birth": {
+      "place_name": "Agra",
+      "date_of_birth": "1979-04-11",
+      "time_of_birth": "18:30:00",
+      "latitude": 28.666666666666668,
+      "longitude": 77.41666666666667,
+      "timezone": "Asia/Kolkata"
+    },
+    "printed_sidereal_time": "07:26:14",
+    "printed_obliquity_dms": "023-26-31",
+    "printed_ayanamsa": "KP",
+    "printed_ayanamsa_dms": "023-28-38",
+    "cusps": {
+      "1": ["175-27-56", "MER", "MAR", "RAH", "VEN"],
+      "2": ["204-05-11", "VEN", "JUP", "MER", "MER"],
+      "3": ["234-39-40", "MAR", "MER", "RAH", "JUP"],
+      "4": ["266-27-00", "JUP", "VEN", "KET", "SAT"],
+      "5": ["298-23-02", "SAT", "MAR", "SAT", "MER"],
+      "6": ["328-35-28", "SAT", "JUP", "VEN", "MER"],
+      "7": ["355-27-56", "JUP", "MER", "RAH", "VEN"],
+      "8": ["024-05-11", "MAR", "VEN", "MER", "MER"],
+      "9": ["054-39-40", "VEN", "MAR", "RAH", "JUP"],
+      "10": ["086-27-00", "MER", "JUP", "KET", "MER"],
+      "11": ["118-23-02", "MON", "MER", "SAT", "MER"],
+      "12": ["148-35-28", "SUN", "SUN", "MAR", "RAH"]
+    }
+  }
+]
