@@ -17,6 +17,7 @@ from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, kp_significators
 from astai.kp_ui import career_worksheet, consultation_worksheet
 from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
+from astai.models import ChartResponse
 from astai.private_ui import current_snapshot, download_json, inline_download, library, session_guard, widget_key
 from astai.storage_config import storage_config, storage_directory
 from astai.india_places import INDIA_TIMEZONE
@@ -35,6 +36,10 @@ st.set_page_config(page_title="AstAi Calculator", page_icon="🪐", layout="wide
 private_config = storage_config()
 private_directory = storage_directory()
 session_guard(private_directory, private_config)
+open_chart = st.session_state.get("astai_chart")
+if open_chart is not None and not isinstance(open_chart, ChartResponse):
+    # A live tab can retain a chart from the previous model class across a server update.
+    st.session_state["astai_chart"] = ChartResponse.model_validate_json(open_chart.model_dump_json())
 st.title("AstAi · Professional Kundali Calculator Lab")
 st.caption(
     "India-first birth input. Deterministic calculation remains separate from interpretation and LLM reasoning."
@@ -736,7 +741,7 @@ def _render_audit():
 with explorer_tab:
     views = enabled_views(chart, snapshot.omissions if snapshot else ())
     if chart.kala_bala is None:
-        st.caption("This saved calculation predates Kala Bala. Recalculate the birth details to add the strength worksheet.")
+        st.caption("This calculation predates Kala Bala. Recalculate the birth details to add the strength worksheet.")
     with st.expander("Enabled systems for this calculation"):
         st.table([{"View": label, "Available method": method} for _,label,method in views])
     groups = list(dict.fromkeys(group for group,_,_ in views))
