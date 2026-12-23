@@ -11,7 +11,8 @@ from astai.evidence import ProductBirthData
 from astai.chart_explorer import audited, diagrams, enabled_views
 from astai.chart_ui import chart_image, show_diagram
 from astai.kp import KP_KEY, kp_tables
-from astai.kp_pdf import kp_pdf
+from astai.kp_pdf import kp_pdf, kp_significators_pdf
+from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, kp_significators
 from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, inline_download, library, session_guard, widget_key
@@ -656,13 +657,7 @@ def _render_cusps():
         hide_index=True,
     )
 
-def _render_kp():
-    tables = kp_tables(chart)
-    st.caption(tables.birth_settings())
-    st.caption(tables.settings())
-    if tables.ephemeris_files:
-        with st.expander("Ephemeris files used"):
-            st.code("\n".join(tables.ephemeris_files), language=None)
+def _render_kp_positions(tables, stale):
     st.write(KP_KEY)
     for title, label, rows in (("KP cuspal positions", "Cusp", tables.cusps),
                                ("KP planetary positions", "Planet", tables.planets)):
@@ -672,11 +667,46 @@ def _render_kp():
                          height=(len(rows) + 1) * 35 + 4)
         else:
             st.info("The source chart has no complete audited table for this group.")
-    if st.session_state.get("astai_draft_signature") != st.session_state.get("astai_chart_request_signature"):
-        st.info("Recalculate the edited birth details to download their KP tables.")
+    if not stale:
+        inline_download("Download KP tables (PDF)", "astai-kp-positions.pdf", "application/pdf", kp_pdf(tables))
+        download_json("Download KP tables (JSON)", "astai-kp-positions.json", tables.model_dump_json())
+
+
+def _render_kp_significators(tables, stale):
+    sheet = kp_significators(tables)
+    if sheet.omission:
+        st.info(sheet.omission)
         return
-    inline_download("Download KP tables (PDF)", "astai-kp-positions.pdf", "application/pdf", kp_pdf(tables))
-    download_json("Download KP tables (JSON)", "astai-kp-positions.json", tables.model_dump_json())
+    st.caption(DIRECT_METHOD)
+    st.subheader("Significators of houses")
+    st.dataframe([row.columns() for row in sheet.houses], hide_index=True, height=(len(sheet.houses) + 1) * 35 + 4)
+    st.subheader("Planet signification")
+    st.dataframe([row.columns() for row in sheet.planets], hide_index=True, height=(len(sheet.planets) + 1) * 35 + 4)
+    st.caption(sheet.self_significator_note())
+    with st.expander("Rahu and Ketu representatives"):
+        st.caption(NODE_METHOD)
+        st.dataframe([row.columns() for row in sheet.node_links], hide_index=True)
+    if not stale:
+        inline_download("Download KP significators (PDF)", "astai-kp-significators.pdf",
+                        "application/pdf", kp_significators_pdf(sheet))
+        download_json("Download KP significators (JSON)", "astai-kp-significators.json", sheet.model_dump_json())
+
+
+def _render_kp():
+    tables = kp_tables(chart)
+    st.caption(tables.birth_settings())
+    st.caption(tables.settings())
+    if tables.ephemeris_files:
+        with st.expander("Ephemeris files used"):
+            st.code("\n".join(tables.ephemeris_files), language=None)
+    stale = st.session_state.get("astai_draft_signature") != st.session_state.get("astai_chart_request_signature")
+    if stale:
+        st.info("Recalculate the edited birth details to download their KP tables.")
+    positions_tab, significators_tab = st.tabs(["Positions", "Significators"])
+    with positions_tab:
+        _render_kp_positions(tables, stale)
+    with significators_tab:
+        _render_kp_significators(tables, stale)
 
 
 def _render_audit():

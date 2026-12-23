@@ -17,6 +17,7 @@ from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_writer import ReportRevision
 from astai.kp import KPTables, kp_tables
+from astai.kp_significators import KPSignificators, kp_significators
 from astai.life_pdf import life_pdf
 from astai.life_report import KIND as LIFE_KIND, LifeRevision, generate_life, saved_life
 from astai.models import BirthData, ChartResponse
@@ -61,6 +62,11 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
 @app.post("/v1/chart/kp", response_model=KPTables)
 def chart_kp(payload: BirthData) -> KPTables:
     return kp_tables(chart_calculate(payload))
+
+
+@app.post("/v1/chart/kp/significators", response_model=KPSignificators)
+def chart_kp_significators(payload: BirthData) -> KPSignificators:
+    return kp_significators(chart_kp(payload))
 
 
 @app.post("/v1/intake/pdf/preview", response_model=BirthPreview)

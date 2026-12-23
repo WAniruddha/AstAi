@@ -1,0 +1,33 @@
+{
+  "source": "Sample KP Calculations, July 2023. Software and version unspecified.",
+  "source_url": "https://astro.manishverma.site/wp-content/uploads/sites/2/2023/07/Sample_KP_Calculations.pdf",
+  "source_sha256": "bac9ba27af5bf5ccb544973b039401ce1e3965aa29ba6b23779d44ee4fe6a02d",
+  "method": "KP New 23:39:48.33, Placidus. Pages 1 and 2 provide the displayed sidereal angles. Page 3 provides the four levels. Birth details and the node model are unspecified. Replay starts at the printed angles.",
+  "cusps": [
+    ["Libra", "24:44:45"], ["Scorpio", "24:14:49"], ["Sagittarius", "26:12:12"],
+    ["Capricorn", "29:44:17"], ["Pisces", "02:01:32"], ["Aries", "00:25:23"],
+    ["Aries", "24:44:45"], ["Taurus", "24:14:49"], ["Gemini", "26:12:12"],
+    ["Cancer", "29:44:17"], ["Virgo", "02:01:32"], ["Libra", "00:25:23"]
+  ],
+  "planet_positions": {
+    "Sun": ["Cancer", "26:09:49"], "Moon": ["Capricorn", "13:46:40"], "Mars": ["Taurus", "17:20:20"],
+    "Mercury": ["Cancer", "12:20:15"], "Jupiter": ["Leo", "23:43:00"], "Venus": ["Leo", "12:31:50"],
+    "Saturn": ["Capricorn", "21:05:57"], "Rahu": ["Sagittarius", "04:15:39"], "Ketu": ["Gemini", "04:15:39"]
+  },
+  "planet_levels": {
+    "Sun": [9, 9, [9, 11], []], "Moon": [3, 3, [10], [10]], "Mars": [3, 7, [10], [2, 6, 7]],
+    "Mercury": [3, 9, [4], [9, 11]], "Jupiter": [10, 10, [1, 8, 12], [3, 5]],
+    "Venus": [8, 10, [], [1, 8, 12]], "Saturn": [3, 3, [10], [4]], "Rahu": [8, 2, [], []],
+    "Ketu": [7, 8, [2, 6, 7], []]
+  },
+  "house_levels_note": "The printed source includes Uranus, Neptune and Pluto. The house rows below retain its nine-graha subset in the printed order.",
+  "house_levels": {
+    "1": [[], [], ["Jupiter"], "Venus"], "2": [[], ["Rahu"], ["Ketu"], "Mars"],
+    "3": [["Moon", "Mars", "Mercury", "Saturn"], ["Moon", "Saturn"], [], "Jupiter"],
+    "4": [[], [], ["Mercury"], "Saturn"], "5": [[], [], [], "Jupiter"], "6": [[], [], ["Ketu"], "Mars"],
+    "7": [["Ketu"], ["Mars"], ["Ketu"], "Mars"], "8": [["Venus", "Rahu"], ["Ketu"], ["Jupiter"], "Venus"],
+    "9": [["Sun"], ["Sun", "Mercury"], ["Sun"], "Mercury"],
+    "10": [["Jupiter"], ["Jupiter", "Venus"], ["Moon", "Mars", "Saturn"], "Moon"],
+    "11": [[], [], ["Sun"], "Mercury"], "12": [[], [], ["Jupiter"], "Venus"]
+  }
+}

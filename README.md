@@ -45,6 +45,8 @@ File-backed calculations identify the planetary and lunar files by name, JPL rel
 
 Open **Charts and periods → KP system** for the 12 Placidus cusps and selected planets. Both tables show absolute degree, RASH, NAK, SUB and SS. They use the published KP New date convention, the recorded birth time and the selected node model. Download the worksheet as PDF or JSON, or find it in the career and life technical annexes. The same structured rows are available from `POST /v1/chart/kp` with the existing birth input. [Saswad reference comparison](docs/ASTROSAGE_COMPATIBILITY.md)
 
+Open **Significators** in the same tab to trace which planets signify each house and which houses each planet signifies. The worksheet shows the four direct levels, the combined lists and the links through Rahu and Ketu. It downloads as PDF or JSON and accepts the same birth input at `POST /v1/chart/kp/significators`. [Calculation method and reference checks](docs/KP_SIGNIFICATORS.md)
+
 ### Product chart presentation
 
 - `ASC (Ascendant)` is the first row in **Planetary positions**.

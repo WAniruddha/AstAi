@@ -1,0 +1,21 @@
+{
+  "source_url": "https://astroreads.in/blog/kp-significators-four-levels/",
+  "source": "AstroReads, worked examples A and B, sections on the nodes' principals. The reference uses Krishnamurti, Placidus, a 3°20′ conjunction orb and sign aspects.",
+  "comparison": "The source gives cities and local times. AstAI replays them at the indicated city coordinates using mean nodes and KP New. Compare the named representative links only. The source's expanded house table uses a different aggregation.",
+  "examples": [
+    {
+      "birth": {"place_name": "Pune", "date_of_birth": "1990-03-14", "time_of_birth": "06:20:00", "latitude": 18.5204, "longitude": 73.8567, "timezone": "Asia/Kolkata"},
+      "links": {
+        "Rahu": {"Moon": ["Star lord"], "Saturn": ["Sign lord"]},
+        "Ketu": {"Mars": ["Aspect 7"], "Venus": ["Aspect 7"], "Mercury": ["Star lord"], "Moon": ["Sign lord"]}
+      }
+    },
+    {
+      "birth": {"place_name": "Lucknow", "date_of_birth": "1993-08-02", "time_of_birth": "21:45:00", "latitude": 26.8467, "longitude": 80.9462, "timezone": "Asia/Kolkata"},
+      "links": {
+        "Rahu": {"Saturn": ["Aspect 10", "Star lord"], "Mars": ["Sign lord"]},
+        "Ketu": {"Jupiter": ["Aspect 9"], "Moon": ["Star lord"], "Venus": ["Sign lord"]}
+      }
+    }
+  ]
+}
