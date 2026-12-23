@@ -5,8 +5,9 @@ import json
 import streamlit as st
 
 from astai.evidence import chart_identifier
+from astai.kala_notes import COMPARE, EXAMPLE, kala_worksheet_pdf, reading_notes
 from astai.models import ChartResponse
-from astai.private_ui import download_json
+from astai.private_ui import download_json, inline_download
 
 
 TERMS = (
@@ -32,9 +33,12 @@ TERMS = (
 
 def kala_worksheet(chart: ChartResponse) -> None:
     sheet = chart.kala_bala
+    notes = reading_notes(sheet.solar, chart.input.timezone)
     st.subheader("Kala Bala")
     st.caption(f"Temporal strength · virupas (60 = 1 rupa) · {chart.metadata.local_datetime} · {chart.input.timezone} · "
                f"{chart.input.latitude:.6f}°, {chart.input.longitude:.6f}° · {chart.metadata.actual_ephemeris_backend} backend")
+    st.write(notes["how_to_read"])
+    st.markdown(f"**Hora for this chart**  \n{notes['chart_hora']}")
     for note in sheet.warnings:
         st.warning(note)
     fields = [(key, label) for key, label, _ in TERMS]
@@ -47,6 +51,13 @@ def kala_worksheet(chart: ChartResponse) -> None:
     st.dataframe(records, hide_index=True, height=(len(records) + 1) * 35 + 4,
                  column_config={r.planet: st.column_config.NumberColumn(format="%.2f") for r in sheet.rows})
 
+    with st.expander(COMPARE):
+        for label, text in notes["comparison_steps"].items():
+            st.markdown(f"**{label}**  \n{text}")
+    with st.expander(EXAMPLE):
+        for label, text in notes["saswad_reference"].items():
+            st.markdown(f"**{label}**  \n{text}")
+        st.caption(notes["reference_sources"])
     with st.expander("Calculation details and formulas"):
         st.write(f"Method `{sheet.method}` · local mean solar time {sheet.local_mean_hours:.6f} hours · "
                  f"Sun–Moon separation {sheet.sun_moon_separation_degrees:.6f}°.")
@@ -73,5 +84,7 @@ def kala_worksheet(chart: ChartResponse) -> None:
                "latitude": chart.input.latitude, "longitude": chart.input.longitude, "elevation_m": chart.input.elevation_m,
                "backend": chart.metadata.actual_ephemeris_backend, "ephemeris_version": chart.metadata.ephemeris_library_version,
                "audit": [a.model_dump() for a in chart.audit if a.code.startswith("KALA_BALA") or a.code == "EPHEMERIS_FILES"],
-               "kala_bala": sheet.model_dump(mode="json")}
+               "kala_bala": sheet.model_dump(mode="json"), "reading_notes": notes}
+    inline_download("Download Kala Bala worksheet with notes (PDF)", "astai-kala-bala.pdf", "application/pdf",
+                    kala_worksheet_pdf(payload, records))
     download_json("Download Kala Bala worksheet (JSON)", "astai-kala-bala.json", json.dumps(payload, ensure_ascii=False))
