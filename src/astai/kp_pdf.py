@@ -14,6 +14,7 @@ from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplat
 
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.kp import KP_KEY, KPTables
+from astai.kp_consultation import RulingPlanets
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, KPSignificators
 
 pdfmetrics.registerFont(TTFont("Hind", str(Path(__file__).with_name("fonts") / "Hind-Regular.ttf")))
@@ -23,11 +24,11 @@ def _pdf_text(text: str) -> str:
     return escape(text.replace("′", "'").replace("″", '"'))
 
 
-def kp_chart_details(tables: KPTables, small: ParagraphStyle):
+def kp_chart_details(tables: KPTables, small: ParagraphStyle, event: str = "Birth"):
     birth_style = small
     if re.search(r"[\u0900-\u097f]", tables.place_name or ""):
         birth_style = ParagraphStyle("kp-birth", parent=small, fontName="Hind", shaping=True)
-    flow = [Paragraph(_pdf_text(tables.birth_settings()), birth_style), Paragraph(_pdf_text(tables.settings()), small)]
+    flow = [Paragraph(_pdf_text(tables.birth_settings(event)), birth_style), Paragraph(_pdf_text(tables.settings()), small)]
     if tables.chart_id:
         flow.append(Paragraph(_pdf_text(f"Source chart {tables.chart_id}"), small))
     return flow
@@ -117,3 +118,20 @@ def kp_pdf(tables: KPTables) -> bytes:
 
 def kp_significators_pdf(sheet: KPSignificators) -> bytes:
     return _worksheet_pdf("AstAI | KP four-level significators", sheet, _significator_pages)
+
+
+def _ruling_pages(sheet: RulingPlanets, heading: ParagraphStyle, small: ParagraphStyle):
+    flow = [Paragraph("Consultation ruling planets", heading), *kp_chart_details(sheet.positions, small, "Consultation"),
+            Paragraph(_pdf_text(f"{sheet.timezone} · elevation {sheet.elevation_m:g} m"), small)]
+    for note in (*sheet.sunrise_notes(), *(d.description() for d in sheet.profile_differences), *sheet.omissions):
+        flow.append(Paragraph(_pdf_text(note), small))
+    flow.extend([_significator_table(sheet.roles, (98, 72, 168, 115)), Paragraph("Ruling planet node links", heading)])
+    if sheet.node_links:
+        flow.append(_significator_table(sheet.node_links, (45, 102, 156, 75, 75)))
+    else:
+        flow.append(Paragraph("No representative links available for these roles.", small))
+    return flow
+
+
+def ruling_planets_pdf(sheet: RulingPlanets) -> bytes:
+    return _worksheet_pdf("AstAI | Consultation ruling planets", sheet, _ruling_pages)

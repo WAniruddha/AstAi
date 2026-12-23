@@ -1,0 +1,12 @@
+{
+  "source": "Fictional consultations. Standalone Debian/Ubuntu swetest 2.10.03, Swiss files, Gregorian 6 Jan 2025, sidereal mode 5, mean node, Placidus. The -emos switch supplies the second Moon reference for Moshier. Command example: swetest -eswe -b6.1.2025 -ut01:30:00 -sid5 -p1 -house73.8567,18.5204,P -fPl -g, . Sunrise: -ut00:00 -p0 -rise -geopos73.8567,18.5204,0 -at0,15,40,0. Centre: add -disccenter. Role names assigned from the printed sidereal degrees, classical sign rulers, 27 equal stars and local weekday at sunrise.",
+  "settings": {"timezone":"Asia/Kolkata","elevation_m":0,"ephemeris_policy":"allow_moshier"},
+  "role_order": ["Day lord","Lagna sign lord","Lagna star lord","Moon sign lord","Moon star lord"],
+  "cases": [
+    {"name":"Pune before sunrise","input":{"local_datetime":"2025-01-06T07:00:00","latitude":18.5204,"longitude":73.8567},"ascendant":258.9147738,"moon":339.6783768,"moon_moshier":339.6785925,"sunrise":"2025-01-06T07:08:23.6+05:30","lords":["Sun","Jupiter","Venus","Jupiter","Saturn"]},
+    {"name":"Kolkata at the same instant","input":{"local_datetime":"2025-01-06T07:00:00","latitude":22.5726,"longitude":88.3639},"ascendant":271.4768064,"moon":339.6783768,"moon_moshier":339.6785925,"sunrise":"2025-01-06T06:17:59.1+05:30","lords":["Moon","Saturn","Sun","Jupiter","Saturn"]},
+    {"name":"Pune after sunrise","input":{"local_datetime":"2025-01-06T07:30:00","latitude":18.5204,"longitude":73.8567},"ascendant":266.2572300,"moon":339.9706413,"moon_moshier":339.9708583,"sunrise":"2025-01-06T07:08:23.6+05:30","lords":["Moon","Jupiter","Venus","Jupiter","Saturn"]}
+  ],
+  "pune_0700_node_longitudes":{"Sun":261.8651328,"Moon":339.6783768,"Mercury":242.5522602,"Venus":308.9707331,"Mars":96.0332490,"Jupiter":48.5980051,"Saturn":320.8138654,"Rahu":337.1195622,"Ketu":157.1195622},
+  "pune_disc_centre_sunrise":"2025-01-06T07:09:38.5+05:30"
+}

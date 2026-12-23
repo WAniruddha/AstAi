@@ -155,6 +155,20 @@ def _configure_ephemeris() -> None:
     swe.set_sid_mode(swe.SIDM_LAHIRI, 0.0, 0.0)
 
 
+def krishnamurti_ayanamsa(jd_ut: float, backend: str) -> float:
+    flags = {"swiss": swe.FLG_SWIEPH, "moshier": swe.FLG_MOSEPH, "jpl": swe.FLG_JPLEPH}
+    with _SWE_LOCK:
+        _configure_ephemeris()
+        try:
+            swe.set_sid_mode(swe.SIDM_KRISHNAMURTI)
+            returned, offset = swe.get_ayanamsa_ex_ut(jd_ut, flags[backend])
+            if _backend_from_flags(returned) != backend:
+                raise EphemerisUnavailableError("The recorded ephemeris backend is unavailable for the KP offset.")
+            return offset
+        finally:
+            swe.set_sid_mode(swe.SIDM_LAHIRI)
+
+
 def _swiss_file_identities() -> tuple[str, ...]:
     """Record the planetary and lunar files the library actually opened, without local paths."""
     result = []
@@ -266,6 +280,14 @@ def _solar_event_for_local_date(
         return None
 
     return _jd_to_utc_datetime(event_times[0]).astimezone(tz)
+
+
+def disc_centre_sunrise(data: BirthData) -> datetime | None:
+    with _SWE_LOCK:
+        _configure_ephemeris()
+        local = _resolve_local_datetime(data)
+        rise = _solar_event_for_local_date(local, data, swe.CALC_RISE | swe.BIT_DISC_CENTER)
+        return rise if rise is not None and rise.date() == local.date() else None
 
 
 def _build_house_cusps(
