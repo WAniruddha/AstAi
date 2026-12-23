@@ -18,6 +18,7 @@ from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_writer import ReportRevision
 from astai.kp import KPTables, kp_tables
+from astai.kp_career import CareerComparisonRequest, CareerConvergence, career_convergence
 from astai.kp_consultation import Consultation, RulingPlanets, ruling_planets
 from astai.kp_significators import KPSignificators, kp_significators
 from astai.life_pdf import life_pdf
@@ -71,6 +72,14 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
 def chart_ruling_planets(payload: Consultation) -> RulingPlanets:
     with _calculation_errors():
         return ruling_planets(calculate_chart(payload.chart_input()))
+
+
+@app.post("/v1/chart/kp/career-convergence", response_model=CareerConvergence)
+def chart_kp_career(payload: CareerComparisonRequest) -> CareerConvergence:
+    with _calculation_errors():
+        birth = calculate_chart(payload.birth)
+        consultation = ruling_planets(calculate_chart(payload.consultation.chart_input()))
+        return career_convergence(birth, consultation, payload.natal_coordinate_source)
 
 
 @app.post("/v1/chart/kp", response_model=KPTables)

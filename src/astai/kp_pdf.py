@@ -14,6 +14,7 @@ from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplat
 
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.kp import KP_KEY, KPTables
+from astai.kp_career import NET_RULE, SERVICE_RULE, CareerConvergence
 from astai.kp_consultation import RulingPlanets
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, KPSignificators
 
@@ -135,3 +136,38 @@ def _ruling_pages(sheet: RulingPlanets, heading: ParagraphStyle, small: Paragrap
 
 def ruling_planets_pdf(sheet: RulingPlanets) -> bytes:
     return _worksheet_pdf("AstAI | Consultation ruling planets", sheet, _ruling_pages)
+
+
+def _career_pages(sheet: CareerConvergence, heading: ParagraphStyle, small: ParagraphStyle):
+    def note(value):
+        return Paragraph(_pdf_text(value), small)
+
+    flow = [Paragraph("Career convergence", heading), note(sheet.summary()), note(SERVICE_RULE),
+            *kp_chart_details(sheet.natal.positions, small), note(f"{sheet.natal_timezone} · elevation {sheet.natal_elevation_m:g} m"),
+            *kp_chart_details(sheet.consultation.positions, small, "Consultation"),
+            note(f"{sheet.consultation.timezone} · elevation {sheet.consultation.elevation_m:g} m"),
+            Paragraph("Career cusp sub-lords", heading)]
+    if sheet.cusps:
+        flow.append(_significator_table(sheet.cusps, (49, 53, 104, 73, 65, 109)))
+    flow.extend([Paragraph("Period lords and ruling planets", heading), note(sheet.period_settings())])
+    if sheet.periods:
+        flow.append(_significator_table(sheet.periods, (32, 45, 56, 60, 55, 65, 114, 44)))
+    flow.extend(note(message) for message in sheet.omissions)
+    flow.extend([PageBreak(), Paragraph("Period dates and the T3 supplement", heading),
+                 note(f"Consultation {sheet.as_of.isoformat()}"), note(sheet.period_settings())])
+    for row in sheet.periods:
+        period = row.period
+        flow.append(note(f"{period.level} {period.lord} · {period.start.isoformat()} to {period.end.isoformat()}"))
+    if sheet.coverage_end:
+        flow.append(note(f"Audited timeline coverage ends {sheet.coverage_end.isoformat()}."))
+    flow.append(note(NET_RULE))
+    if sheet.ad_nets:
+        flow.append(_significator_table(sheet.ad_nets, (62, 45, 45, 45, 62, 60, 53, 30, 68)))
+        for row in sheet.ad_nets:
+            flow.append(note(f"{row.which} · {row.period.start.isoformat()} to {row.period.end.isoformat()}"))
+    flow.extend([Paragraph("Event timing · " + sheet.timing_status, heading), note(sheet.timing_reason), note(sheet.rule_note())])
+    return flow
+
+
+def career_convergence_pdf(sheet: CareerConvergence) -> bytes:
+    return _worksheet_pdf("AstAI | KP career convergence", sheet, _career_pages)

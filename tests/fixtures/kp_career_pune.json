@@ -1,0 +1,15 @@
+{
+  "source": "Fictional Pune birth and consultation. Reference positions from standalone swetest 2.10.03 (-eswe -b28.2.2000 -ut18:30:01 -sid5 -p0123456m -house73.8567,18.5204,P -fPl -g,). Ketu opposes the mean node. Signs use the classical rulers. Stars span 40/3 degrees. Within a star each sub-lord has its Vimshottari years / 9 degrees starting with the star lord. A house begins at its cusp. Period bounds were calculated separately from the printed Lahiri Moon (-sid1 -p1) using a 365.25-day year. The JSON test compares boundaries within two seconds of the printed-degree calculation. See kp_consultation.json for the consultation degrees and sunrise.",
+  "natal_cusps":[211.2172441,240.4750996,271.0778120,303.2829639,335.4642451,5.0281553,31.2172441,60.4750996,91.0778120,123.2829639,155.4642451,185.0281553],
+  "natal_planets":{"Sun":315.7149403,"Moon":243.1661063,"Mercury":319.4674915,"Venus":289.2970661,"Mars":348.9145230,"Jupiter":8.6809468,"Saturn":18.5480841,"Rahu":98.1963866,"Ketu":278.1963866},
+  "natal_lahiri_moon":{"swiss":243.0692540,"moshier":243.0691319},
+  "birth":{"name":"Fictional Pune","place_name":"Pune, India","date_of_birth":"2000-02-29","time_of_birth":"00:00:01","latitude":18.5204,"longitude":73.8567,"timezone":"Asia/Kolkata","ephemeris_policy":"allow_moshier"},
+  "consultation":{"place_name":"Pune, India","local_datetime":"2025-01-06T07:00:00","latitude":18.5204,"longitude":73.8567,"timezone":"Asia/Kolkata","ephemeris_policy":"allow_moshier"},
+  "cusps":[[2,"Ketu",[3,4,10]],[6,"Mars",[1,4,5,6,8,11]],[10,"Sun",[4,9,10]],[11,"Mercury",[4,8,9,11]]],
+  "periods":[
+    {"level":"MD","lord":"Venus","houses":[2,3,7,9,12],"fav":[2],"neg":[9],"direct":["Lagna star lord"],"node":[],"swiss":["2005-07-19T23:19:59Z","2025-07-19T23:19:59Z"],"moshier":["2005-07-19T23:53:42Z","2025-07-19T23:53:42Z"]},
+    {"level":"AD","lord":"Ketu","houses":[3,4,10],"fav":[10],"neg":[],"direct":[],"node":["Day lord","Lagna sign lord","Moon sign lord"],"swiss":["2024-05-19T20:19:59Z","2025-07-19T23:19:59Z"],"moshier":["2024-05-19T20:53:42Z","2025-07-19T23:53:42Z"]},
+    {"level":"PD","lord":"Rahu","houses":[3,4,6,9],"fav":[6],"neg":[9],"direct":[],"node":["Lagna sign lord","Moon sign lord","Moon star lord"],"swiss":["2024-11-13T09:34:59Z","2025-01-16T07:37:59Z"],"moshier":["2024-11-13T10:08:42Z","2025-01-16T08:11:42Z"]}
+  ],
+  "ad_nets":[["Running AD","Ketu","Sun","Venus",[3,4,7,10,12],1],["Following AD","Sun","Rahu","Venus",[3,7,9,12],-1]]
+}

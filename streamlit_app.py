@@ -13,7 +13,7 @@ from astai.chart_ui import chart_image, show_diagram
 from astai.kp import KP_KEY, kp_tables
 from astai.kp_pdf import kp_pdf, kp_significators_pdf
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, kp_significators
-from astai.kp_ui import consultation_worksheet
+from astai.kp_ui import career_worksheet, consultation_worksheet
 from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, inline_download, library, session_guard, widget_key
@@ -696,7 +696,9 @@ def _render_kp_significators(tables, stale):
 def _render_kp():
     tables = kp_tables(chart)
     stale = st.session_state.get("astai_draft_signature") != st.session_state.get("astai_chart_request_signature")
-    positions_tab, significators_tab, ruling_tab = st.tabs(["Positions", "Significators", "Ruling planets"])
+    positions_tab, significators_tab, ruling_tab, career_kp_tab = st.tabs(
+        ["Positions", "Significators", "Ruling planets", "Career convergence"]
+    )
     for tab, render in ((positions_tab, _render_kp_positions), (significators_tab, _render_kp_significators)):
         with tab:
             st.caption(tables.birth_settings())
@@ -709,7 +711,9 @@ def _render_kp():
             with st.expander("Ephemeris files used"):
                 st.code("\n".join(tables.ephemeris_files), language=None)
     with ruling_tab:
-        consultation_worksheet(chart, tables.chart_id, stale)
+        consultation = consultation_worksheet(chart, tables.chart_id, stale)
+    with career_kp_tab:
+        career_worksheet(chart, consultation)
 
 
 def _render_audit():
@@ -745,6 +749,7 @@ with explorer_tab:
                     renderers[label]()
 
 with evidence_tab:
+    st.caption("For the consultation-based KP comparison, open Charts and periods → KP system → Career convergence.")
     if snapshot:
         st.caption(f"{snapshot.schema_version} · {snapshot.as_of.isoformat()} · {snapshot.coordinate_source}")
         houses = [
