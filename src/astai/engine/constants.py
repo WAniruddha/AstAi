@@ -4,6 +4,7 @@ SIGNS = (
 )
 
 # Display order for the nine Vedic bodies, followed by optional outer planets.
+DAY_LORDS = ("Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Sun")
 VEDIC_BODIES = ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu")
 BODIES = (*VEDIC_BODIES, "Uranus", "Neptune", "Pluto")
 

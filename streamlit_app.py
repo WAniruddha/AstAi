@@ -10,6 +10,7 @@ from astai.engine import calculate_chart
 from astai.evidence import ProductBirthData
 from astai.chart_explorer import audited, diagrams, enabled_views
 from astai.chart_ui import chart_image, show_diagram
+from astai.kala_ui import kala_worksheet
 from astai.kp import KP_KEY, kp_tables
 from astai.kp_pdf import kp_pdf, kp_significators_pdf
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, kp_significators
@@ -734,12 +735,14 @@ def _render_audit():
 
 with explorer_tab:
     views = enabled_views(chart, snapshot.omissions if snapshot else ())
+    if chart.kala_bala is None:
+        st.caption("This saved calculation predates Kala Bala. Recalculate the birth details to add the strength worksheet.")
     with st.expander("Enabled systems for this calculation"):
         st.table([{"View": label, "Available method": method} for _,label,method in views])
     groups = list(dict.fromkeys(group for group,_,_ in views))
     renderers = {"Planetary positions": _render_positions, "Lagna (D1)": _render_d1, "Bhava / Chalit": _render_bhava,
         "Placidus cusps": _render_cusps, "KP positions": _render_kp, "Shodashavarga": _render_varga_panel, "Ashtakavarga": _render_ashtakavarga_panel,
-        "Panchanga": _render_panchanga, "Vimshottari": _render_dasha, "Audit": _render_audit}
+        "Kala Bala": lambda: kala_worksheet(chart), "Panchanga": _render_panchanga, "Vimshottari": _render_dasha, "Audit": _render_audit}
     for group, tab in zip(groups, st.tabs(groups), strict=True):
         with tab:
             labels = [label for family,label,_ in views if family == group]

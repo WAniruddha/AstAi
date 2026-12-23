@@ -6,13 +6,10 @@ from typing import Literal
 from pydantic import Field, NaiveDatetime
 
 from astai.engine.astronomy import disc_centre_sunrise
-from astai.engine.constants import SIGNS
+from astai.engine.constants import DAY_LORDS, SIGNS
 from astai.kp import KPRow, KPTables, kp_row, krishnamurti_tables
 from astai.kp_significators import NodeLink, kp_significators
 from astai.models import BirthData, ChartResponse, EphemerisPolicy, Frozen, NodeModel
-
-
-DAY_LORDS = ("Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Sun")
 
 
 class Consultation(Frozen):
