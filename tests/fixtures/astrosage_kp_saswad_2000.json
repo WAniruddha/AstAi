@@ -22,6 +22,7 @@
   "printed_latitude": "18 : 32 : N",
   "printed_longitude": "74 : 0 : E",
   "printed_sidereal_time": "11:26:27",
+  "printed_obliquity_dms": "023-26-21",
   "house_system": "Placidus",
   "node_note": "The chart uses mean nodes for this comparison, as identified from the printed positions.",
   "printed_ayanamsa": "K. P. New",
@@ -204,5 +205,30 @@
       "JUP",
       "MAR"
     ]
+  },
+  "significators_of_houses": {
+    "1": ["Mars"],
+    "2": ["Sun", "Jupiter", "Rahu", "Ketu"],
+    "3": ["Moon", "Saturn"],
+    "4": ["Moon", "Saturn"],
+    "5": ["Jupiter", "Rahu"],
+    "6": ["Moon", "Mars", "Jupiter", "Saturn", "Rahu"],
+    "7": ["Mercury", "Venus"],
+    "8": ["Moon", "Mars", "Mercury", "Jupiter", "Rahu"],
+    "9": ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Ketu"],
+    "10": ["Sun", "Mercury", "Venus", "Saturn", "Ketu"],
+    "11": ["Mars", "Mercury"],
+    "12": ["Mercury", "Venus"]
+  },
+  "planet_signification": {
+    "Sun": [2, 9, 10],
+    "Moon": [3, 4, 6, 8, 9],
+    "Mars": [1, 6, 8, 9, 11],
+    "Mercury": [7, 8, 9, 10, 11, 12],
+    "Jupiter": [2, 5, 6, 8, 9],
+    "Venus": [7, 9, 10, 12],
+    "Saturn": [3, 4, 6, 9, 10],
+    "Rahu": [2, 5, 6, 8],
+    "Ketu": [2, 9, 10]
   }
 }

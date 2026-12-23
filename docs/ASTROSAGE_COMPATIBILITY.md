@@ -23,11 +23,27 @@ At these paired cusps the Jupiter-to-Saturn sub-sub boundary falls at 35′56.67
 
 Holding all settings fixed, switching between the pinned files and Moshier moves the non-node planetary longitudes by at most 1.42″ on this date. That accounts for only a small fraction of the observed differences in Mercury and the outer planets. AstroSage's PDF planetary ephemeris and exact cusp implementation remain unidentified. Event timing for the two disputed cusps remains unverified.
 
+### Astrologer cusp review
+
+The recorded Saswad time is **13:37:00 IST**. Two sensitivity runs bracket the point where cusps 3 and 9 change SS. At 13:36:59.52 both give Jupiter. At 13:36:59.53 both give Saturn. The two runs display identical whole-arcsecond positions, 293°35′57″ and 113°35′57″. The unrounded longitudes fall on opposite sides of the boundary. Replacing only the calculated obliquity with the PDF's 23°26′21″, or only the KP offset with its printed value, retains Saturn at the recorded time.
+
+Two public AstroSage reports provide comparison charts. Each labels its offset “KP” and gives an angle that agrees with the date-based KP New offset to the printed arcsecond. The replays use the latitude, longitude and civil time from each PDF, including the coordinates printed for Agra. [Delhi, page 109](https://www.astrosage.com/pdf/vedic-report-en.pdf#page=109) · [Agra, page 94](https://www.hindikundli.com/pdf/vedic-report-en.pdf#page=94)
+
+| Cusp lord fields matching the corresponding PDF | At the printed degrees | At the recorded birth time | With only the printed sidereal time substituted |
+| --- | ---: | ---: | ---: |
+| Saswad, 2000 | 48/48 | 46/48 | 48/48 |
+| Delhi, 1978 | 48/48 | 47/48 | 47/48 |
+| Agra, 1979 | 48/48 | 48/48 | 48/48 |
+
+In Delhi, cusp 6 gives **Mercury** in both time replays. The PDF prints **Ketu**. An independent geometric check asks what local sidereal time each cusp implies under Placidus. It converts each tropical longitude to right ascension and declination, then recovers the meridian from its fraction of the semidiurnal arc. At the printed latitude, obliquity and KP offset, the 12 printed cusps imply times spanning **0.94 s** in Saswad, **5.29 s** in Delhi and **7.81 s** in Agra. With AstAI's unrounded positions and settings, all 36 cusps recover their chart's calculated time within **0.001 s**. A sidereal-time change explains the two Saswad lord switches. The remaining longitude differences across these reports require additional information about the vendor's method. [Placidus definition, §6.2.1](https://www.astro.com/swisseph/swisseph.htm) · [Swiss house calculation interface, §14.3](https://www.astro.com/swisseph/swephprg.htm)
+
+Page 3 of the comparison PDF is the reviewer worksheet. Recalculate Saswad cusps 3 and 9 and Delhi cusp 6. Record the software version, house system, ayanamsa, sidereal time, exact cusp longitudes and sub-sub lords alongside the reason for using or withholding those values for timing.
+
 ### Reproduce the reference sheet
 
 The worksheet and the career and life report annexes embed Hind and use HarfBuzz to shape Devanagari birthplace names. [Hind font and license](https://github.com/google/fonts/tree/ae83d01507fdd7827fb654f3760c4906e3f0abe0/ofl/hind)
 
-The fixture `tests/fixtures/astrosage_kp_saswad_2000.json` records the PDF hash, pages, inputs, all 24 printed rows and the two Swiss reference file identities. The evaluation produces a one-page AstAI worksheet and a two-page comparison. This private benchmark requires POSIX file ownership, directory-relative opens and exclusive creation. Run it from the repository on a POSIX system with the project installed on Python 3.11.
+The [Saswad fixture](../tests/fixtures/astrosage_kp_saswad_2000.json) records the source PDF hash, pages, inputs, all 24 printed rows and the two Swiss reference file identities. The [public cusp fixtures](../tests/fixtures/astrosage_kp_cusp_controls.json) record the source URLs, hashes, page numbers and transcribed rows for Delhi and Agra. The evaluation produces a one-page AstAI worksheet and a three-page comparison. This private benchmark requires POSIX file ownership, directory-relative opens and exclusive creation. Run it from the repository on a POSIX system with the project installed on Python 3.11.
 
 ```bash
 set -eu

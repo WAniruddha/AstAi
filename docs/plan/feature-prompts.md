@@ -74,6 +74,16 @@ Implement F7 on release/career-pilot from accepted F6, or the last accepted pilo
 Review with the domain reviewer and a product reader. Produce a requirement-to-evidence table including commit, method, fixture, test command, result and reviewer; give failures an owner and release consequence. Record rights review, actual model/cost/latency, supported capabilities, configuration and restore/rollback commands. Fix within-release regressions and repeat affected gates. A private pilot can run offline; label untested live features. Shared deployment requires the identity, rights, persistence and privacy gates in design.md. Return ready/conditional/blocked status and outstanding items; await separate authorization to publish or deploy.
 ```
 
+## KP ruling planets
+
+```text
+Work in WAniruddha/AstAi. Start feat/kp-ruling-planets from the accepted main containing the four-level significator worksheet. Record the base SHA and run the baseline suite. Read Kundali Master Prompt V3.1 §§1.1, E.1–E.4 and 15.2, docs/KP_SIGNIFICATORS.md and the KP compatibility notes.
+
+Add a consultation time and place to the KP explorer. Offer the current instant and the selected chart’s birthplace as editable defaults. Show the effective local time, time zone and coordinates. For that consultation, calculate the sunrise-based day lord, the sign and star lords of the Lagna, and the sign and star lords of the Moon. Preserve all five role labels when a planet occurs twice. The Lagna and Moon sub-lords are optional. Show how Rahu or Ketu represents a ruling planet using the documented node links for the consultation chart.
+
+Use the Swiss Krishnamurti convention in §E.1 for the V3.1 result and label the ayanamsa and backend. The existing KP New position and significator worksheets have their own reference convention. Expose the consultation result through the API and explorer. Reconcile each role with an independent fixture using matching settings. Test the local sunrise boundary, a changed location, an edited consultation time, and replay of the original natal chart. Run the full suite and stop at the verified worksheet. Career convergence and event timing are later slices.
+```
+
 ## Specialist and subsequent branches
 
 Run these after the pilot or on a separately resourced track. Each prompt targets one independently releasable feature. When a family needs multiple methods, repeat its prompt for one named method per branch. Keep the integration sequence calculation → independent verification → explorer → eligible report evidence.

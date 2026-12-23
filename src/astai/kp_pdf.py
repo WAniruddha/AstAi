@@ -10,10 +10,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.kp import KP_KEY, KPTables
+from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, KPSignificators
 
 pdfmetrics.registerFont(TTFont("Hind", str(Path(__file__).with_name("fonts") / "Hind-Regular.ttf")))
 
@@ -65,13 +66,54 @@ def kp_appendix(tables: KPTables, heading: ParagraphStyle, small: ParagraphStyle
     return flow
 
 
-def kp_pdf(tables: KPTables) -> bytes:
+def _significator_table(rows, widths):
+    header = ParagraphStyle("kp-column", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=colors.white)
+    value = ParagraphStyle("kp-cell", fontName="Helvetica", fontSize=8.5, leading=11, textColor=INK)
+    records = [row.columns() for row in rows]
+    cells = [[Paragraph(_pdf_text(key), header) for key in records[0]]]
+    for row in records:
+        cells.append([Paragraph(_pdf_text(str(item)), value) for item in row.values()])
+    return LongTable(cells, colWidths=widths, repeatRows=1, hAlign="LEFT", style=TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), ACCENT), ("ROWBACKGROUNDS", (0, 1), (-1, -1), (colors.white, PALE)),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+
+
+def _significator_pages(sheet: KPSignificators, heading: ParagraphStyle, small: ParagraphStyle):
+    details = kp_chart_details(sheet.positions, small)
+    flow = [Paragraph("KP four-level significators", heading), *details]
+    if sheet.omission:
+        return [*flow, Paragraph(_pdf_text(sheet.omission), small)]
+    flow.extend([
+        Paragraph(_pdf_text(DIRECT_METHOD), small),
+        Paragraph("Significators of houses", heading),
+        _significator_table(sheet.houses, (37, 95, 68, 86, 54, 112)),
+        Paragraph("Planet signification", heading),
+        _significator_table(sheet.planets, (51, 48, 60, 53, 55, 48, 137)),
+        Paragraph(_pdf_text(sheet.self_significator_note()), small),
+        PageBreak(), Paragraph("Rahu and Ketu representatives", heading),
+        *kp_chart_details(sheet.positions, small), Paragraph(_pdf_text(NODE_METHOD), small),
+        _significator_table(sheet.node_links, (52, 104, 150, 74, 72)),
+    ])
+    return flow
+
+
+def _worksheet_pdf(title, data, layout) -> bytes:
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=58, rightMargin=54, topMargin=40,
-                            bottomMargin=38, title="AstAI | KP positions", author="AstAI", invariant=1)
+                            bottomMargin=38, title=title, author="AstAI", invariant=1)
     heading = ParagraphStyle("kp-heading", fontName="Helvetica-Bold", fontSize=15, leading=18,
                              textColor=INK, spaceBefore=10, spaceAfter=6, keepWithNext=True)
     small = ParagraphStyle("kp-settings", fontName="Helvetica", fontSize=9, leading=13,
                            textColor=INK, spaceAfter=4)
-    doc.build(kp_appendix(tables, heading, small))
+    doc.build(layout(data, heading, small))
     return buf.getvalue()
+
+
+def kp_pdf(tables: KPTables) -> bytes:
+    return _worksheet_pdf("AstAI | KP positions", tables, kp_appendix)
+
+
+def kp_significators_pdf(sheet: KPSignificators) -> bytes:
+    return _worksheet_pdf("AstAI | KP four-level significators", sheet, _significator_pages)

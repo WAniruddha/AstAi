@@ -40,6 +40,43 @@ def test_every_lord_at_the_24_printed_longitudes():
             assert [row.rash, row.nak, row.sub, row.ss] == [LORDS[lord] for lord in lords]
 
 
+@pytest.mark.parametrize(("place", "differences", "spread"), [
+    ("Delhi", ((6, "SS", "KET", "MER"),), 5.29),
+    ("Agra", (), 7.81),
+])
+def test_public_cusp_controls(place, differences, spread):
+    from evaluation.kp_reference import CUSP_CONTROLS, check_cusps
+
+    reference = next(ref for ref in json.loads(CUSP_CONTROLS.read_text()) if ref["birth"]["place_name"] == place)
+    chart = calculate_chart(BirthData(**reference["birth"], ephemeris_policy="allow_moshier"))
+    tables = kp_tables(chart)
+    assert tables.utc_datetime[11:19] == {"Delhi": "18:23:18", "Agra": "13:00:00"}[place]
+    assert tables.ayanamsa_degrees == pytest.approx(angle(reference["printed_ayanamsa_dms"]), abs=0.5 / 3600, rel=0)
+    check = check_cusps(reference, tables, chart.metadata.julian_day_ut)
+    assert check.at_printed_degrees == ()
+    assert check.at_birth == check.at_printed_time == differences
+    assert check.printed_clock_spread == pytest.approx(spread, abs=0.01)
+    assert check.birth_clock_error < 0.001
+
+
+def test_saswad_cusp_sensitivity_at_the_recorded_second(private_reference):
+    from evaluation.kp_reference import check_cusps
+
+    birth = BirthData(**REFERENCE["birth"], ephemeris_policy="allow_moshier")
+    chart = calculate_chart(birth)
+    check = check_cusps(REFERENCE, kp_tables(chart), chart.metadata.julian_day_ut)
+    assert check.at_printed_degrees == check.at_printed_time == ()
+    assert check.at_birth == ((3, "SS", "JUP", "SAT"), (9, "SS", "JUP", "SAT"))
+    assert check.printed_clock_spread == pytest.approx(0.944, abs=0.001)
+    assert check.birth_clock_error < 0.001
+    for clock, lord in (("13:36:59.52", "Jupiter"), ("13:36:59.53", "Saturn")):
+        variant = birth.model_copy(update={"time_of_birth": time.fromisoformat(clock)})
+        cusps = kp_tables(calculate_chart(variant)).cusps
+        assert [(cusps[i].degree, cusps[i].ss) for i in (2, 8)] == [
+            ("293°35′57″", lord), ("113°35′57″", lord),
+        ]
+
+
 @pytest.mark.parametrize(("day", "offset"), [
     (date(1900, 1, 1), 22.370833333333334), (date(1947, 8, 15), 23.035362196055935),
     (date(2000, 8, 27), 23.775688718173516), (date(2024, 2, 29), 24.10397426058219),
@@ -185,7 +222,10 @@ def test_streamlit_and_private_download_use_page_44_named_columns(private_refere
     sample = Path(__file__).resolve().parents[1] / REFERENCE["source_file"]
     pdf = sample.read_bytes()
     assert sha256(pdf).hexdigest() == REFERENCE["source_sha256"]
-    lines = PdfReader(BytesIO(pdf)).pages[REFERENCE["kp_page"] - 1].extract_text().splitlines()
+    report = PdfReader(BytesIO(pdf))
+    birth_details = report.pages[REFERENCE["birth_page"] - 1].extract_text().splitlines()
+    assert f"Obliquity {REFERENCE['printed_obliquity_dms']}" in birth_details
+    lines = report.pages[REFERENCE["kp_page"] - 1].extract_text().splitlines()
     cusps = lines.index("Cusp Degree RASH NAK SUB SS") + 1
     planets = lines.index("Planet Degree RASH NAK SUB SS") + 1
     assert [s.split() for s in lines[cusps:cusps + 12]] == [[k, *v] for k, v in REFERENCE["cusps"].items()]
@@ -322,7 +362,18 @@ def test_saswad_benchmark_checks_both_opened_files_before_writing(private_refere
     assert len(worksheet) == 1
     chart_id = re.search(r"Source chart ([0-9a-f]{64})", worksheet[0].extract_text()).group(1)
     pages = PdfReader(output / "Saswad-KP-comparison.pdf").pages
-    assert len(pages) == 2 and "94 of 96" in pages[1].extract_text()
+    assert len(pages) == 3 and "94 of 96" in pages[1].extract_text()
+    review = " ".join(pages[2].extract_text().split())
+    for row in ("Saswad 48/48 46/48 48/48 0.94", "Delhi 48/48 47/48 47/48 5.29",
+                "Agra 48/48 48/48 48/48 7.81"):
+        assert row in review
+    assert "AstroSage p. 44 293°35'41\" Jupiter 113°35'41\" Jupiter" in review
+    assert "Cusp 6 · PDF 187°50'31\", SS Ketu · AstAI 187°49'36\", SS Mercury" in review
+    for clock, lord in (("13:36:59.52", "Jupiter"), ("13:36:59.53", "Saturn")):
+        assert f"{clock} 293°35'57\" {lord} 113°35'57\" {lord}" in review
+    links = {item.get_object()["/A"]["/URI"] for item in pages[2].get("/Annots", [])}
+    assert links == {"https://www.astrosage.com/pdf/vedic-report-en.pdf#page=109",
+                     "https://www.hindikundli.com/pdf/vedic-report-en.pdf#page=94"}
     for page in (*worksheet, *pages):
         text = " ".join(page.extract_text().split())
         assert f"Source chart {chart_id}" in text and "Saswad · Birth 2000-08-27 13:37:00+05:30" in text

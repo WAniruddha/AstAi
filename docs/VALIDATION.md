@@ -109,7 +109,7 @@ Not yet certified:
 
 - Ashtakavarga,
 - Shadbala / Bhava Bala,
-- KP significators and event timing. The later KP worksheet is benchmarked separately against page 44 of the Saswad report ([comparison](ASTROSAGE_COMPATIBILITY.md)),
+- KP event timing. The later worksheets have separate benchmarks for the calculated positions and four-level significators. [Cusp comparison](ASTROSAGE_COMPATIBILITY.md) · [Significator references](KP_SIGNIFICATORS.md)
 - Jaimini / Arudha,
 - Upagrahas.
 
