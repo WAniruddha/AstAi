@@ -84,6 +84,13 @@ Add a consultation time and place to the KP explorer. Offer the current instant 
 Use the Swiss Krishnamurti convention in §E.1 for the V3.1 result and label the ayanamsa and backend. The existing KP New position and significator worksheets have their own reference convention. Expose the consultation result through the API and explorer. Reconcile each role with an independent fixture using matching settings. Test the local sunrise boundary, a changed location, an edited consultation time, and replay of the original natal chart. Run the full suite and stop at the verified worksheet. Career convergence and event timing are later slices.
 ```
 
+## KP career convergence
+
+```text
+Start feat/kp-career-convergence from the accepted ruling-planets merge. Read V3.1 §§13.1, 15.2, 15.7–15.8, 18.3 and K12. Use the selected natal chart and a separately pinned consultation. Show the career/service cusps and their sub-lords’ natal four-level house significations. Compare running Vimshottari MD/AD/PD lords at the consultation instant with those natal houses, the five consultation ruling roles and the node representatives. Identify both favourable (2,6,10,11) and negating (1,5,9) houses, preserving mixed evidence. Label any §15.8 net as a T3 adjunct. Show the period methods, time bounds and sources. Report unsupported inputs or uncovered dates explicitly. A consultation match has Low weight. Follow §18.3 before publishing any event window.
+Expose the same technical worksheet through the API, explorer and downloads. Replay a fictional case with independently determined cusp sub-lords, period lords and ruling-planet matches. Test changed dates, period boundaries and saved-chart isolation. Run the full suite. The core strength track and pilot acceptance have their own handoffs.
+```
+
 ## Specialist and subsequent branches
 
 Run these after the pilot or on a separately resourced track. Each prompt targets one independently releasable feature. When a family needs multiple methods, repeat its prompt for one named method per branch. Keep the integration sequence calculation → independent verification → explorer → eligible report evidence.

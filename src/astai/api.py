@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from typing import Literal
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from astai.evidence import ChartSnapshot, SnapshotRequest, project_snapshot
 from astai.guide_pdf import report_pdf
 from astai.guide_writer import ReportRevision
 from astai.kp import KPTables, kp_tables
+from astai.kp_consultation import Consultation, RulingPlanets, ruling_planets
 from astai.kp_significators import KPSignificators, kp_significators
 from astai.life_pdf import life_pdf
 from astai.life_report import KIND as LIFE_KIND, LifeRevision, generate_life, saved_life
@@ -44,10 +46,10 @@ def health() -> dict[str, str]:
     }
 
 
-@app.post("/v1/chart/calculate", response_model=ChartResponse)
-def chart_calculate(payload: BirthData) -> ChartResponse:
+@contextmanager
+def _calculation_errors():
     try:
-        return calculate_chart(payload)
+        yield
     except EphemerisUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
@@ -57,6 +59,18 @@ def chart_calculate(payload: BirthData) -> ChartResponse:
             status_code=500,
             detail="Chart calculation failed. No astrological values were guessed.",
         ) from exc
+
+
+@app.post("/v1/chart/calculate", response_model=ChartResponse)
+def chart_calculate(payload: BirthData) -> ChartResponse:
+    with _calculation_errors():
+        return calculate_chart(payload)
+
+
+@app.post("/v1/chart/kp/ruling-planets", response_model=RulingPlanets)
+def chart_ruling_planets(payload: Consultation) -> RulingPlanets:
+    with _calculation_errors():
+        return ruling_planets(calculate_chart(payload.chart_input()))
 
 
 @app.post("/v1/chart/kp", response_model=KPTables)

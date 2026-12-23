@@ -13,6 +13,7 @@ from astai.chart_ui import chart_image, show_diagram
 from astai.kp import KP_KEY, kp_tables
 from astai.kp_pdf import kp_pdf, kp_significators_pdf
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, kp_significators
+from astai.kp_ui import consultation_worksheet
 from astai.life_ui import life_overview, period_drilldown
 from astai.guide_ui import career_guide
 from astai.private_ui import current_snapshot, download_json, inline_download, library, session_guard, widget_key
@@ -694,19 +695,21 @@ def _render_kp_significators(tables, stale):
 
 def _render_kp():
     tables = kp_tables(chart)
-    st.caption(tables.birth_settings())
-    st.caption(tables.settings())
-    if tables.ephemeris_files:
-        with st.expander("Ephemeris files used"):
-            st.code("\n".join(tables.ephemeris_files), language=None)
     stale = st.session_state.get("astai_draft_signature") != st.session_state.get("astai_chart_request_signature")
-    if stale:
-        st.info("Recalculate the edited birth details to download their KP tables.")
-    positions_tab, significators_tab = st.tabs(["Positions", "Significators"])
+    positions_tab, significators_tab, ruling_tab = st.tabs(["Positions", "Significators", "Ruling planets"])
+    for tab, render in ((positions_tab, _render_kp_positions), (significators_tab, _render_kp_significators)):
+        with tab:
+            st.caption(tables.birth_settings())
+            st.caption(tables.settings())
+            if stale:
+                st.info("Recalculate the edited birth details to download their KP tables.")
+            render(tables, stale)
     with positions_tab:
-        _render_kp_positions(tables, stale)
-    with significators_tab:
-        _render_kp_significators(tables, stale)
+        if tables.ephemeris_files:
+            with st.expander("Ephemeris files used"):
+                st.code("\n".join(tables.ephemeris_files), language=None)
+    with ruling_tab:
+        consultation_worksheet(chart, tables.chart_id, stale)
 
 
 def _render_audit():

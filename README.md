@@ -47,6 +47,9 @@ Open **Charts and periods → KP system** for the 12 Placidus cusps and selected
 
 Open **Significators** in the same tab to trace which planets signify each house and which houses each planet signifies. The worksheet shows the four direct levels, the combined lists and the links through Rahu and Ketu. It downloads as PDF or JSON and accepts the same birth input at `POST /v1/chart/kp/significators`. [Calculation method and reference checks](docs/KP_SIGNIFICATORS.md)
 
+Open **Ruling planets** to set the consultation time and location. The five roles, sunrise and Rahu/Ketu links use the Swiss Krishnamurti convention. PDF and JSON downloads are available. The API is `POST /v1/chart/kp/ruling-planets`. [Consultation method and worked example](docs/KP_CONSULTATION.md)
+
+
 ### Product chart presentation
 
 - `ASC (Ascendant)` is the first row in **Planetary positions**.

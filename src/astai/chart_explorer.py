@@ -220,7 +220,7 @@ def enabled_views(chart: ChartResponse, omissions=()):
         ),
         (
             "KP system", "KP positions", (astro and bool(chart.planets)) or (sidereal and bool(chart.placidus_cusps)),
-            "KP New · Placidus cusps and planetary lord tables",
+            "KP New natal tables and significators · Swiss Krishnamurti consultation ruling planets",
         ),
         (
             "Divisions and strength",
