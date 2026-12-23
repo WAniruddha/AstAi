@@ -56,6 +56,31 @@ def test_reopening_an_older_chart_preserves_its_original_bytes_and_identifier(pu
     assert chart_identifier(archived) == original["chart_id"]
 
 
+def test_open_tab_keeps_its_earlier_chart_until_recalculation(tmp_path, monkeypatch, pune_archive):
+    from pydantic import create_model
+    from astai.models import ChartResponse
+    from test_private_library_ui import calculate, click, download, start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path / "device"))
+    snapshot = pune_archive["snapshot"]
+    payload = snapshot["chart"]
+    # A tab open during an update still holds an instance of the previous model class.
+    previous_chart = create_model("PreviousChartResponse", **{
+        name: (ChartResponse.model_fields[name].annotation, ...) for name in payload
+    })
+    ui = start_app()
+    calculate(ui, payload["input"]["name"])
+    ui.session_state["astai_chart"] = previous_chart.model_validate(payload)
+    ui.run()
+
+    assert not ui.exception
+    assert ui.session_state["astai_chart"].model_dump(mode="json") == payload
+    assert download(ui, "Download KP tables (JSON)")["chart_id"] == snapshot["chart_id"]
+    assert "Kala Bala" not in [tab.label for tab in ui.tabs]
+    click(ui, "Recalculate Kundali")
+    assert download(ui, "Download Kala Bala worksheet (JSON)")["chart_id"] != snapshot["chart_id"]
+
+
 def test_active_planetary_war_retains_the_subtotal_and_identifies_only_the_affected_planets():
     # swetest -b21.12.2020 -ut12:00 -p56 -fPl, Jupiter 300.4279316°, Saturn 300.4575118°.
     request = {**PUNE, "date_of_birth": "2020-12-21", "time_of_birth": "17:30:00", "include_outer_planets": True}
