@@ -113,6 +113,7 @@ def test_exact_solar_thirds_horas_and_sunrise_use_elapsed_time_across_clock_chan
     from datetime import timedelta, timezone
     from zoneinfo import ZoneInfo
     from astai.engine.kala_bala import solar_period
+    from astai.kala_notes import reading_notes
 
     ny = ZoneInfo("America/New_York")
     # Fictional sunrise/set at controlled instants across the fall-back transition.
@@ -133,6 +134,9 @@ def test_exact_solar_thirds_horas_and_sunrise_use_elapsed_time_across_clock_chan
     at = solar_period(reset, events)
     assert (before.vara_lord, before.hora_number, at.vara_lord, at.hora_number) == ("Saturn",23,"Sun",1)
     assert solar_period(reset + timedelta(hours=1), events).hora_lord == "Venus"
+    for offset in ("-04:00", "-05:00"):
+        period = solar_period(datetime.fromisoformat("2025-11-02T01:30:00" + offset), events)
+        assert "This hour began at 2025-11-02 01:00:00" + offset in reading_notes(period, ny.key)["chart_hora"]
 
 
 def test_graha_war_checks_the_shorter_unrounded_arc_and_all_participants():
@@ -206,7 +210,42 @@ def test_kala_explorer_displays_the_selected_chart_and_matches_its_download(tmp_
     assert not any("Download Kala Bala worksheet" in row.value for row in ui.markdown)
 
 
+def test_astrologer_can_read_and_export_chart_guidance_and_the_separate_reference(tmp_path, monkeypatch):
+    import base64
+    from io import BytesIO
+    from pypdf import PdfReader
+    from test_private_library_ui import calculate, download, start_app
+
+    monkeypatch.setenv("ASTAI_STORE_DIR", str(tmp_path / "device"))
+    ui = start_app()
+    calculate(ui, "Fictional worksheet reader")
+    worksheet = download(ui, "Download Kala Bala worksheet (JSON)")
+    notes = worksheet["reading_notes"]
+    solar = worksheet["kala_bala"]["solar"]
+    assert f"Hora {solar['hora_number']}" in notes["chart_hora"]
+    assert f"{solar['hora_lord']} receives 60 virupas" in notes["chart_hora"]
+    assert any(notes["chart_hora"] in item.value for item in ui.markdown)
+    checks = next(e for e in ui.expander if e.label == "Compare with another worksheet")
+    reference = next(e for e in ui.expander if e.label == "Worked example · Saswad and AstroSage")
+    steps = " ".join(item.value for item in checks.markdown)
+    example = " ".join(item.value for item in reference.markdown)
+    assert "hour boundaries" in steps and "second chart" in steps
+    assert "43 of 70" in example and "18 of the 20" in example and "4.98" in example
+    assert all(paragraph in example for paragraph in notes["saswad_reference"].values())
+    link = next(row.value for row in ui.markdown if "Download Kala Bala worksheet with notes (PDF)" in row.value)
+    pdf = PdfReader(BytesIO(base64.b64decode(link.split("base64,")[1].split('"')[0])))
+    selected, worked = [" ".join(p.extract_text().split()) for p in pdf.pages]
+    assert worksheet["chart_id"] in selected and notes["chart_hora"] in selected
+    assert "43 of 70" not in selected and "43 of 70" in worked
+    assert "hour boundaries" in selected and "4.98" in worked
+    assert all(f"{r['total_virupas']:.2f}" in selected for r in worksheet["kala_bala"]["rows"] if r["total_virupas"] is not None)
+
+
 def test_sunless_event_search_omits_dependent_awards_without_erasing_the_other_strengths():
+    from streamlit.testing.v1 import AppTest
+    from astai.models import ChartResponse
+    from test_private_library_ui import download
+
     birth = {**PUNE, "date_of_birth": "2025-06-21", "time_of_birth": "12:00:00", "timezone": "Europe/Helsinki",
              "latitude": 65.95, "longitude": 25.0}
     chart = TestClient(app).post("/v1/chart/calculate", json=birth).json()
@@ -217,6 +256,15 @@ def test_sunless_event_search_omits_dependent_awards_without_erasing_the_other_s
         assert row["tribhaga"] == (60 if row["planet"] == "Jupiter" else None)
         assert row["ayana"] is not None and row["paksha"] is not None
     assert any(a["code"] == "KALA_BALA_LIMIT" for a in chart["audit"])
+    ui = AppTest.from_string("import streamlit as st\nfrom astai.kala_ui import kala_worksheet\n"
+                             "kala_worksheet(st.session_state['chart'])")
+    ui.session_state["chart"] = ChartResponse.model_validate(chart)
+    ui.run()
+    assert not ui.exception
+    exported = download(ui, "Download Kala Bala worksheet (JSON)")
+    assert "Hora is unavailable" in exported["reading_notes"]["chart_hora"]
+    assert any(exported["reading_notes"]["chart_hora"] in item.value for item in ui.markdown)
+    assert all(row["total_virupas"] is None for row in exported["kala_bala"]["rows"])
 
 
 def test_mean_solar_midnight_and_noon_follow_longitude_and_new_moon_full_moon_are_distinct():

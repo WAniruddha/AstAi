@@ -1,22 +1,21 @@
 """The same KP worksheet is used by the standalone download and both report annexes."""
 
-from io import BytesIO
 from pathlib import Path
 import re
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+from reportlab.platypus import LongTable, PageBreak, Paragraph, Spacer, TableStyle
 
 from astai.chart_layout import ACCENT, INK, PALE
 from astai.kp import KP_KEY, KPTables
 from astai.kp_career import NET_RULE, SERVICE_RULE, CareerConvergence
 from astai.kp_consultation import RulingPlanets
 from astai.kp_significators import DIRECT_METHOD, NODE_METHOD, KPSignificators
+from astai.worksheet_pdf import worksheet_pdf
 
 pdfmetrics.registerFont(TTFont("Hind", str(Path(__file__).with_name("fonts") / "Hind-Regular.ttf")))
 
@@ -101,24 +100,12 @@ def _significator_pages(sheet: KPSignificators, heading: ParagraphStyle, small: 
     return flow
 
 
-def _worksheet_pdf(title, data, layout) -> bytes:
-    buf = BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=58, rightMargin=54, topMargin=40,
-                            bottomMargin=38, title=title, author="AstAI", invariant=1)
-    heading = ParagraphStyle("kp-heading", fontName="Helvetica-Bold", fontSize=15, leading=18,
-                             textColor=INK, spaceBefore=10, spaceAfter=6, keepWithNext=True)
-    small = ParagraphStyle("kp-settings", fontName="Helvetica", fontSize=9, leading=13,
-                           textColor=INK, spaceAfter=4)
-    doc.build(layout(data, heading, small))
-    return buf.getvalue()
-
-
 def kp_pdf(tables: KPTables) -> bytes:
-    return _worksheet_pdf("AstAI | KP positions", tables, kp_appendix)
+    return worksheet_pdf("AstAI | KP positions", tables, kp_appendix)
 
 
 def kp_significators_pdf(sheet: KPSignificators) -> bytes:
-    return _worksheet_pdf("AstAI | KP four-level significators", sheet, _significator_pages)
+    return worksheet_pdf("AstAI | KP four-level significators", sheet, _significator_pages)
 
 
 def _ruling_pages(sheet: RulingPlanets, heading: ParagraphStyle, small: ParagraphStyle):
@@ -135,7 +122,7 @@ def _ruling_pages(sheet: RulingPlanets, heading: ParagraphStyle, small: Paragrap
 
 
 def ruling_planets_pdf(sheet: RulingPlanets) -> bytes:
-    return _worksheet_pdf("AstAI | Consultation ruling planets", sheet, _ruling_pages)
+    return worksheet_pdf("AstAI | Consultation ruling planets", sheet, _ruling_pages)
 
 
 def _career_pages(sheet: CareerConvergence, heading: ParagraphStyle, small: ParagraphStyle):
@@ -170,4 +157,4 @@ def _career_pages(sheet: CareerConvergence, heading: ParagraphStyle, small: Para
 
 
 def career_convergence_pdf(sheet: CareerConvergence) -> bytes:
-    return _worksheet_pdf("AstAI | KP career convergence", sheet, _career_pages)
+    return worksheet_pdf("AstAI | KP career convergence", sheet, _career_pages)
