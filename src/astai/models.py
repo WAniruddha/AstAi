@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 EphemerisPolicy = Literal["strict_swiss", "allow_moshier"]
 NodeModel = Literal["mean", "true"]
@@ -284,6 +284,60 @@ class AuditItem(BaseModel):
     message: str
 
 
+class KalaSolarPeriod(Frozen):
+    sunrise: datetime | None
+    vara_lord: str | None
+    hora_number: int | None
+    hora_lord: str | None
+    phase: Literal["Day", "Night"] | None
+    interval_start: datetime | None
+    interval_end: datetime | None
+    third: int | None
+    third_lord: str | None
+
+
+class KalaIngress(Frozen):
+    sign: str
+    local_time: datetime
+    weekday_lord: str
+
+
+class PlanetaryWar(Frozen):
+    planets: tuple[str, str]
+    separation_degrees: float
+
+
+class KalaBalaRow(Frozen):
+    planet: str
+    natonnata: float
+    paksha: float
+    tribhaga: float | None
+    vara: float | None
+    hora: float | None
+    masa: float | None
+    abda: float | None
+    ayana: float | None
+    yuddha: float
+    before_yuddha_virupas: float | None
+    total_virupas: float | None
+    declination_degrees: float | None
+
+
+class KalaBala(Frozen):
+    method: Literal["kala_v31_solar_ingress_v1"] = "kala_v31_solar_ingress_v1"
+    unit: Literal["virupa"] = "virupa"
+    local_mean_hours: float
+    sun_moon_separation_degrees: float
+    ayana_obliquity_degrees: float
+    solar: KalaSolarPeriod
+    disc_centre: KalaSolarPeriod | None
+    month_ingress: KalaIngress | None
+    year_ingress: KalaIngress | None
+    war_pairs: tuple[PlanetaryWar, ...]
+    warnings: tuple[str, ...]
+    rows: tuple[KalaBalaRow, ...]
+
+
 class ChartResponse(BaseModel):
     input: BirthData
     metadata: CalculationMetadata
@@ -299,3 +353,12 @@ class ChartResponse(BaseModel):
     vimshottari: VimshottariDasha
     ashtakavarga: Ashtakavarga
     audit: list[AuditItem]
+    kala_bala: KalaBala | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_chart(self, handler):
+        # Older revisions never contained this field. Their exact JSON identifies saved reports.
+        values = handler(self)
+        if self.kala_bala is None:
+            values.pop("kala_bala", None)
+        return values

@@ -229,6 +229,8 @@ def enabled_views(chart: ChartResponse, omissions=()):
             f"{len(divisions)} available divisional charts",
         ),
         ("Divisions and strength", "Ashtakavarga", raw_sav, sav.methodology),
+        ("Divisions and strength", "Kala Bala", chart.kala_bala is not None and audited(chart, "KALA_BALA"),
+         "V3.1 temporal strength · seven classical planets · virupas"),
         (
             "Calendar and periods",
             "Panchanga",

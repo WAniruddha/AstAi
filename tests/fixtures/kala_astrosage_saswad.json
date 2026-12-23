@@ -1,0 +1,16 @@
+{
+  "source": "User-supplied AstroSage Saswad report, page 50. Rows printed to two decimals. Birth coordinates and time are in astrosage_saswad_2000.json. The vendor's month/year, lunar-phase and equinoctial conventions are not specified on this page. Comparison only.",
+  "planets": ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"],
+  "printed_virupas": {
+    "natonnata": [54.87,5.13,5.13,60,54.87,54.87,5.13],
+    "paksha": [50.36,19.28,50.36,50.36,9.64,9.64,50.36],
+    "tribhaga": [60,0,0,0,60,0,0],
+    "abda": [0,0,0,15,0,0,0],
+    "masa": [0,0,30,0,0,0,0],
+    "vara": [45,0,0,0,0,0,0],
+    "hora": [0,0,0,0,60,0,0],
+    "ayana": [85.15,5.99,50.09,40.13,57.76,32.34,4.05],
+    "yuddha": [0,0,0,0,0,0,0],
+    "total_virupas": [295.38,30.4,135.57,165.49,242.28,96.86,59.54]
+  }
+}

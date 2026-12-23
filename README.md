@@ -51,6 +51,10 @@ Open **Ruling planets** to set the consultation time and location. The five role
 
 Open **Career convergence** for the natal career cusp sub-lords, running Vimshottari period lords, and their matches to the consultation ruling planets. The worksheet shows supporting and conflicting house evidence and exports as PDF and JSON. [Career comparison and API](docs/KP_CAREER.md)
 
+### Kala Bala
+
+Open **Charts and periods → Divisions and strength → Kala Bala** to inspect the nine time-strength terms for each of the seven classical planets. The worksheet shows the actual sunrise, hour and Lahiri ingress times, and downloads as JSON. It is included in the regular chart API under `kala_bala`. [Formulas and reference comparison](docs/KALA_BALA.md)
+
 
 ### Product chart presentation
 

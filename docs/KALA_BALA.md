@@ -1,0 +1,41 @@
+# Kala Bala
+
+Open **Charts and periods → Divisions and strength → Kala Bala** for a calculated birth chart. Each column belongs to one of the seven classical planets. The last row is that planet’s temporal strength in virupas (60 virupas = 1 rupa). Calculation details show the controlling sunrise, day or night third, Hora, solar ingresses and declinations. The JSON download retains full precision and the natal chart identifier. The API returns the same values in `kala_bala` on `POST /v1/chart/calculate`.
+
+## Convention
+
+`kala_v31_solar_ingress_v1` implements Kundali Master Prompt V3.1 §9.1(iii), with apparent upper-limb sunrise under §E.3. The classical term inventory is in R. Santhanam’s translation of *Brihat Parashara Hora Sastra*, chapter 27. Local mean time, the Mercury/Paksha rule, fixed 60-minute Horas, solar approximations for the month and year, and the 23.45° declination scale identify this particular profile. [Project specification](../AC%20%20%20Z%2B%20%20%20V3.1%20%20%20Kundali%20Master%20Prompt%20V3.1%20%20%20261115%20%20%2011.md) · [Santhanam, chapter 27](https://storage.yandexcloud.net/j108/library/hr6fkynz/Maharishi_Parashara_-_Brihat_Parasara_Hora_Sastra_%28Vol._1%29.pdf#page=267)
+
+| Term | V3.1 rule, with strengths in virupas |
+|---|---|
+| Natonnata | Local mean solar hours are (UT hours + east longitude/15) modulo 24. Let t be the distance to midnight in hours. Sun, Jupiter and Venus receive 5t. Moon, Mars and Saturn receive 60 − 5t. Mercury receives 60. |
+| Paksha | Let p be the shorter apparent Sun–Moon arc divided by 3. Jupiter, Venus and Mercury receive p, the Moon receives 2p and Sun, Mars and Saturn receive 60 − p. |
+| Tribhaga | Divide the actual sunrise-to-sunset or sunset-to-sunrise interval into three equal parts. Day rulers are Mercury, Sun and Saturn. Night rulers are Moon, Venus and Mars. Award 60 to the active ruler and 60 to Jupiter. |
+| Vara | Award 45 to the weekday lord of the preceding local sunrise. Equality at sunrise opens the new day. |
+| Hora | Start fixed one-hour intervals at that sunrise with the Vara lord. Cycle through Sun, Venus, Mercury, Moon, Saturn, Jupiter and Mars. The current lord receives 60. |
+| Masa | Award 30 to the local civil weekday lord at the Sun’s most recent entry into its present Lahiri sign. This is the specified solar-month approximation. |
+| Abda | Award 15 to the local civil weekday lord at the most recent Lahiri Aries ingress. This is the specified solar-year approximation. |
+| Ayana | Use apparent tropical, north-positive declination δ. Compute 30 × (1 + δ/23.45°) for Sun, Mars, Jupiter and Venus, reverse the sign of δ for Moon and Saturn, and use its magnitude for Mercury. Clip to [0, 60] and then double the Sun. |
+| Yuddha | Check all pairs among Mercury, Venus, Mars, Jupiter and Saturn using unrounded shorter longitude separation in [0°, 1°). With no pair, the adjustment is zero. For each active pair this profile uses the V3.1 zero-with-warning provision. It records the pair, separation and available pre-war subtotal. Each affected planet’s final total is unavailable. |
+
+The war convention makes no choice of a victor, no transfer of strength and no diameter scaling. Santhanam’s chapter 27 gives a transfer based on the two planets’ strengths. B.V. Raman’s *Graha and Bhava Balas* uses a difference involving positional, directional and temporal strengths and a diameter difference. The accepted calculator has no approved inputs for either adjustment. Other planets’ totals remain available. [Santhanam on planetary war](https://storage.yandexcloud.net/j108/library/hr6fkynz/Maharishi_Parashara_-_Brihat_Parasara_Hora_Sastra_%28Vol._1%29.pdf#page=283) · [Raman, Yuddhabala summary](https://astrojyotish.info/pdf/graha-bhava-balas.pdf#page=112)
+
+## Astronomy, boundaries and stored charts
+
+All observations belong to the same natal calculation. The Swiss lock protects the selected Lahiri mode and the file-backed Swiss or Moshier backend. Tropical equatorial coordinates give actual declination. The solar ingress search locates a sidereal ecliptic longitude crossing in UT and verifies the backend and final longitude there. Rise and set use the observer’s altitude, apparent upper limb, standard refraction, estimated pressure and 15 °C. The worksheet also shows the disc-centre results within three minutes of upper-limb sunrise. [Swiss Ephemeris programming manual](https://www.astro.com/swisseph/swephprg.htm)
+
+Assign hours and thirds before rounding, comparing elapsed UTC so a repeated local clock hour cannot acquire an extra award. A boundary belongs to the following interval. An absent solar horizon event leaves the dependent terms and totals empty. The remaining angular terms and Jupiter’s unconditional Tribhaga are still inspectable. The `KALA_BALA` audit entry records the method. `KALA_BALA_LIMIT` explains a partial result. Old chart revisions lack the new field and keep their original identifiers. Recalculating produces a new chart with the named method in its calculation fingerprint. Career and life rule approval stays independent of the worksheet.
+
+## Independent checks
+
+For the fictional Pune birth at **07:00 IST on 6 January 2025**, sunrise is still eight minutes away. The previous sunrise was on Sunday, Mars rules the last third of that night and Mercury rules the 24th Hora. A standalone `swetest` 2.10.03 run supplies the tropical longitudes, declinations and solar events. A separate bisection on its printed Lahiri solar longitude supplies the ingress times. At Pune’s longitude local mean time reads 06:25:25.608, giving the Sun 32.1189 virupas of Natonnata. Independent decimal arithmetic supplies all 63 term values and all seven totals. Swiss DE441 and Moshier have separate reference arrays. The CLI tests another calculation path built on the same astronomy library. [Reference values and commands](../tests/fixtures/kala_fictional_pune.json)
+
+The supplied AstroSage Saswad report gives an additional comparison on page 50. Using its printed coordinates, calendar input, pinned Swiss files and an absolute tolerance of 0.01 virupa, **43 of 70** cells agree. Tribhaga, Vara and Yuddha agree for all seven planets. AstroSage gives Mercury 50.36 for Paksha where V3.1 gives 9.64. It awards Hora to Jupiter where the eighth 60-minute hour from this chart’s sunrise returns to the Sun. The month and year rulers and the declination values also differ. None of the seven component totals matches at this tolerance. AstroSage does not publish its complete settings on that page. [Transcribed comparison rows](../tests/fixtures/kala_astrosage_saswad.json)
+
+The boundary suite covers clock changes, sunrise, thirds, fixed-hour edges, a real Arctic summer date with no local sunrise, Aries ingress on different UTC and local calendar dates, new and full Moon, Ayana clipping, and overlapping war pairs. The historical Jupiter–Saturn conjunction on 21 December 2020 tests withholding only the two affected totals. Alternating varga/node settings and concurrent KP queries exercise the shared ephemeris state.
+
+## Draft foundation and next component
+
+The accepted base for Kala Bala is `2a230fbffca1e9f524e28591c325a02bc545567f`. Draft PR #7 at `0f3fba146d2105d303645b244f3374db4016d839` implements the five Sthana terms and their sum, continuous Dig from the Sripati angular madhyas, and separate fixed Naisargika values. Its 81 focused strength tests pass on its own tip. A trial merge against the accepted base found conflicts in the calculator and Streamlit entry point. The draft uses Whole Sign for Kendradi and allows Moolatrikona in higher vargas in its default Saptavargaja profile. V3.1 defaults to Chalit and D1-only Moolatrikona respectively. Those choices belong to the draft’s review. The new temporal worksheet has no dependency on its code or review status. [Draft foundation](https://github.com/WAniruddha/AstAi/pull/7)
+
+The next component in the saved prompt is **Cheshta Bala**, followed by Drik. Aggregate Shadbala and threshold ratios need all six verified components. Reproduce this slice on Python 3.11 with `python -m pytest -q tests/test_kala_bala.py`. Enable `ASTAI_PRIVATE_REFERENCE=1` with the pinned Swiss files to include the Saswad comparison. [Exact build prompt](plan/feature-prompts.md#specialist-and-subsequent-branches)

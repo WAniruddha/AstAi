@@ -28,7 +28,7 @@ from astai.models import (
 )
 
 
-def _calculation_fingerprint(data: BirthData, backend: str, ephemeris_files: tuple[str, ...]) -> str:
+def _calculation_fingerprint(data: BirthData, backend: str, ephemeris_files: tuple[str, ...], kala_method: str) -> str:
     payload = {
         "input": data.model_dump(mode="json"),
         "engine_version": __version__,
@@ -39,6 +39,7 @@ def _calculation_fingerprint(data: BirthData, backend: str, ephemeris_files: tup
         "parashari_houses": "whole_sign",
         "parashari_bhava": data.bhava_method,
         "secondary_cusps": "placidus",
+        "kala_bala_method": kala_method,
         "position_model": "apparent_geocentric_ecliptic_of_date",
     }
     if ephemeris_files:
@@ -245,6 +246,13 @@ def calculate_chart(data: BirthData) -> ChartResponse:
             )
         )
 
+    kala = astronomy["kala_bala"]
+    audit.append(AuditItem(code="KALA_BALA", status="METHODOLOGY_DEPENDENT",
+                           message=(f"Seven classical planets · {kala.method} · virupas. "
+                                    "Uses local mean time, apparent upper-limb sunrise, Lahiri solar ingresses "
+                                    "and apparent tropical declinations with a 23.45° Ayana constant.")))
+    if kala.warnings:
+        audit.append(AuditItem(code="KALA_BALA_LIMIT", status="WARNING", message=" ".join(kala.warnings)))
     files = astronomy["ephemeris_files"]
     if files:
         audit.append(AuditItem(code="EPHEMERIS_FILES", status="COMPUTED", message="\n".join(files)))
@@ -253,7 +261,7 @@ def calculate_chart(data: BirthData) -> ChartResponse:
     return ChartResponse(
         input=data,
         metadata=CalculationMetadata(
-            calculation_fingerprint=_calculation_fingerprint(data, backend, files),
+            calculation_fingerprint=_calculation_fingerprint(data, backend, files, kala.method),
             julian_day_ut=astronomy["jd_ut"],
             utc_datetime=astronomy["utc_dt"].isoformat(),
             local_datetime=local_dt.isoformat(),
@@ -279,4 +287,5 @@ def calculate_chart(data: BirthData) -> ChartResponse:
         vimshottari=vimshottari,
         ashtakavarga=ashtakavarga,
         audit=audit,
+        kala_bala=kala,
     )

@@ -36,7 +36,7 @@ F6 passed desktop acceptance and merged at `cc34d4a`. On `release/career-pilot`,
 
 AstroSage comparison work brought the planned KP track forward. The explorer now covers natal positions, four-level significators and node links, consultation ruling planets, and the career convergence worksheet. The three open cusp sub-sub-lord comparisons still need the astrologer’s reference settings before timing use. F7’s reader and domain acceptance are separate product decisions. [KP comparison and calculation evidence](../KP_CAREER.md) · [Cusp review](../ASTROSAGE_COMPATIBILITY.md#astrologer-cusp-review)
 
-The next core calculator feature is **Kala Bala**. First reconcile [draft PR 7](https://github.com/WAniruddha/AstAi/pull/7), which carries Sthana, Dig and Naisargika Bala. The prepared strength prompt then orders Kala, Cheshta, Drik, aggregate Shadbala, Bhava Bala and Vimshopaka. [Feature prompts](feature-prompts.md#specialist-and-subsequent-branches)
+The core strength track resumed with **Kala Bala**. The audited temporal worksheet uses V3.1 §9.1 and includes a comparison against the supplied AstroSage report. **Cheshta Bala** is next, then Drik, aggregate Shadbala, Bhava Bala and Vimshopaka. The separate Sthana, Dig and Naisargika foundation is still in [draft PR 7](https://github.com/WAniruddha/AstAi/pull/7). [Kala Bala evidence and draft review](../KALA_BALA.md) · [Exact strength prompt](feature-prompts.md#specialist-and-subsequent-branches)
 
 ## Original planning baseline
 

@@ -18,10 +18,10 @@ import swisseph as swe
 from evaluation.kp_reference import PRIVATE_OUTPUT_SUPPORTED
 from astai.api import app
 from astai.engine import calculate_chart
-from astai.evidence import project_snapshot
+from astai.evidence import chart_identifier, project_snapshot
 from astai.kp import KPTables, absolute_dms, kp_new_ayanamsa, kp_row, kp_tables
 from astai.kp_pdf import kp_pdf
-from astai.models import BirthData
+from astai.models import BirthData, ChartResponse
 
 REFERENCE = json.loads((Path(__file__).parent / "fixtures/astrosage_kp_saswad_2000.json").read_text())
 LORDS = {"MON": "Moon", "MAR": "Mars", "SUN": "Sun", "MER": "Mercury", "JUP": "Jupiter",
@@ -209,7 +209,12 @@ def test_streamlit_import_and_download_fictional_pune_worksheet(tmp_path, monkey
     assert ui.date_input[0].value == date(2000, 2, 29) and ui.time_input[0].value == time(0, 0, 1)
     click(ui, "Confirm and calculate Kundali")
     tables = kp_tables(ui.session_state["astai_chart"])
-    assert tables.chart_id == pune_archive["snapshot"]["chart_id"] and tables.backend == "moshier"
+    archived = kp_tables(ChartResponse.model_validate(pune_archive["snapshot"]["chart"]))
+    assert archived.chart_id == pune_archive["snapshot"]["chart_id"]
+    assert tables.chart_id == chart_identifier(ui.session_state["astai_chart"]) and tables.chart_id != archived.chart_id
+    # Adding Kala Bala creates a new chart revision. Every KP value still replays exactly.
+    assert tables.model_dump(exclude={"chart_id"}) == archived.model_dump(exclude={"chart_id"})
+    assert tables.backend == "moshier"
     assert (tables.place_name, tables.latitude, tables.longitude) == ("Pune, Maharashtra, India", 18.5204, 73.8567)
     assert_kp_downloads(ui, tables, cusp=(1, ("211-12-25", "MAR", "JUP", "MAR", "VEN"), 0),
                         planet=("Sun", ("315-42-17", "SAT", "RAH", "VEN", "MON"), 0))

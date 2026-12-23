@@ -14,12 +14,14 @@ from astai.engine.constants import (
     SIGNS,
     VIMSHOTTARI_LORDS,
 )
+from astai.engine.kala_bala import SolarEvent, calculate_kala_bala
 from astai.engine.nakshatra import nakshatra_pada, zodiac_longitude
 from astai.models import (
     AngularPoint,
     BirthData,
     DMS,
     HouseCusp,
+    KalaBala,
     PlanetPosition,
     WholeSignHouse,
     ZodiacPoint,
@@ -256,6 +258,7 @@ def _solar_event_for_local_date(
     local_dt: datetime,
     data: BirthData,
     event_flag: int,
+    flags: int = swe.FLG_SWIEPH,
 ) -> datetime | None:
     """Calculate apparent sunrise/sunset for the local civil date."""
 
@@ -273,7 +276,7 @@ def _solar_event_for_local_date(
         (data.longitude, data.latitude, data.elevation_m),
         0.0,
         15.0,
-        swe.FLG_SWIEPH,
+        flags,
     )
 
     if result == -2:
@@ -288,6 +291,65 @@ def disc_centre_sunrise(data: BirthData) -> datetime | None:
         local = _resolve_local_datetime(data)
         rise = _solar_event_for_local_date(local, data, swe.CALC_RISE | swe.BIT_DISC_CENTER)
         return rise if rise is not None and rise.date() == local.date() else None
+
+
+def _kala_solar_events(local: datetime, data: BirthData, flags: int, *, centre: bool,
+                       today: tuple[datetime | None, datetime | None] = (None, None)) -> list[SolarEvent]:
+    events = []
+    for offset in (-1, 0, 1):
+        try:
+            day = local + timedelta(days=offset)
+        except OverflowError:
+            continue
+        for i, (phase, event) in enumerate((("Day", swe.CALC_RISE), ("Night", swe.CALC_SET))):
+            if offset == 0 and not centre:
+                stamp = today[i]
+            else:
+                try:
+                    stamp = _solar_event_for_local_date(day, data, event | (swe.BIT_DISC_CENTER if centre else 0), flags)
+                except (swe.Error, ValueError, OverflowError):
+                    stamp = None
+            if stamp is not None and stamp.date() == day.date():
+                events.append((stamp, phase))
+    return events
+
+
+def _kala_ingress(angle: int, jd: float, lookback: int, flags: int, backend: str, local: datetime) -> datetime | None:
+    try:
+        sidereal = flags | swe.FLG_SIDEREAL
+        crossing = swe.solcross_ut(angle, jd - lookback, sidereal)
+        position, used = swe.calc_ut(crossing, swe.SUN, sidereal)
+        residual = abs(swe.difdeg2n(position[0], angle))
+        if _backend_from_flags(used) == backend and jd - lookback <= crossing <= jd and residual <= 1 / 3_600_000:
+            return _jd_to_utc_datetime(crossing).astimezone(local.tzinfo)
+    except (swe.Error, ValueError, OverflowError):
+        pass
+    return None
+
+
+def _kala_at_birth(data: BirthData, local: datetime, jd: float, planets: list[PlanetPosition], backend: str,
+                   rise: datetime | None, setting: datetime | None) -> KalaBala:
+    # Called under the chart's Swiss lock after selecting Lahiri and identifying the birth files.
+    flags = {"swiss": swe.FLG_SWIEPH, "moshier": swe.FLG_MOSEPH, "jpl": swe.FLG_JPLEPH}[backend]
+    declinations = {}
+    for name, body in CLASSICAL_PLANETS:
+        try:
+            equatorial, used = swe.calc_ut(jd, body, flags | swe.FLG_EQUATORIAL)
+        except swe.Error:
+            continue
+        if _backend_from_flags(used) == backend:
+            declinations[name] = equatorial[1]
+    sun = next(p for p in planets if p.body == "Sun")
+    month = _kala_ingress(30 * sun.sign_index, jd, 35, flags, backend, local)
+    # Outside Aries the last Aries ingress is at least a solar month ago. Starting
+    # 370 days back then selects this year's crossing even immediately before the next.
+    year = month if sun.sign_index == 0 else _kala_ingress(0, jd, 370, flags, backend, local)
+    events = _kala_solar_events(local, data, flags, centre=False, today=(rise, setting))
+    now = local.astimezone(timezone.utc)
+    near_rise = any(phase == "Day" and abs(stamp.astimezone(timezone.utc) - now) <= timedelta(minutes=3)
+                    for stamp, phase in events)
+    centre = _kala_solar_events(local, data, flags, centre=True) if near_rise else None
+    return calculate_kala_bala(local, data.longitude, planets, declinations, events, centre, month, year)
 
 
 def _build_house_cusps(
@@ -449,13 +511,16 @@ def calculate_astronomy(data: BirthData) -> dict:
             )
 
         backend = next(iter(physical_backends))
+        files = _swiss_file_identities() if backend == "swiss" else ()
+        kala = _kala_at_birth(data, local_dt, jd_ut, planets, backend, sunrise_local, sunset_local)
         return {
             "local_dt": local_dt,
             "utc_dt": utc_dt,
             "jd_ut": jd_ut,
             "ayanamsa_degrees": ayanamsa_value,
             "actual_backend": backend,
-            "ephemeris_files": _swiss_file_identities() if backend == "swiss" else (),
+            "ephemeris_files": files,
+            "kala_bala": kala,
             "ascendant": ascendant,
             "midheaven": midheaven,
             "planets": planets,
