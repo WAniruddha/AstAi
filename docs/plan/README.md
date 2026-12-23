@@ -32,6 +32,12 @@ F5 passed desktop acceptance and fast-forwarded to `main` at `269478f`. F6 start
 
 F6 passed desktop acceptance and merged at `cc34d4a`. On `release/career-pilot`, a clean Python 3.11 install, both browser journeys, PDF reconciliation, erasure during generation and staged recovery passed. The offline pilot is conditional on the human domain and reader gates. The release handoff records the tested commits, remaining owners, replay commands and pass criteria. [Private pilot verification](../PRIVATE_PILOT.md)
 
+## KP add-ons and the next core feature
+
+AstroSage comparison work brought the planned KP track forward. The explorer now covers natal positions, four-level significators and node links, consultation ruling planets, and the career convergence worksheet. The three open cusp sub-sub-lord comparisons still need the astrologer’s reference settings before timing use. F7’s reader and domain acceptance are separate product decisions. [KP comparison and calculation evidence](../KP_CAREER.md) · [Cusp review](../ASTROSAGE_COMPATIBILITY.md#astrologer-cusp-review)
+
+The next core calculator feature is **Kala Bala**. First reconcile [draft PR 7](https://github.com/WAniruddha/AstAi/pull/7), which carries Sthana, Dig and Naisargika Bala. The prepared strength prompt then orders Kala, Cheshta, Drik, aggregate Shadbala, Bhava Bala and Vimshopaka. [Feature prompts](feature-prompts.md#specialist-and-subsequent-branches)
+
 ## Original planning baseline
 
 The original build order in [the architecture](../ARCHITECTURE.md) was provenance, deterministic calculations, independent verification, knowledge retrieval, LLM interpretation, then product interfaces. FastAPI and the Streamlit lab already exercise the early layers. The original next milestones were Ashtakavarga → Shadbala/Bhava Bala → KP → Jaimini/Arudha/Upagrahas. The career prompt later supplied a specification for what those layers could produce.

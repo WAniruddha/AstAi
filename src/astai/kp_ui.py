@@ -7,8 +7,9 @@ import streamlit as st
 
 from astai.engine import calculate_chart
 from astai.engine.astronomy import EphemerisUnavailableError
+from astai.kp_career import NET_RULE, SERVICE_RULE, career_convergence
 from astai.kp_consultation import Consultation, RulingPlanets, ruling_planets
-from astai.kp_pdf import ruling_planets_pdf
+from astai.kp_pdf import career_convergence_pdf, ruling_planets_pdf
 from astai.kp_significators import NODE_METHOD
 from astai.models import ChartResponse
 from astai.private_ui import download_json, inline_download, widget_key
@@ -85,3 +86,45 @@ def consultation_worksheet(chart: ChartResponse, chart_id: str, stale: bool) -> 
     inline_download("Download ruling planets (PDF)", "astai-ruling-planets.pdf", "application/pdf", ruling_planets_pdf(sheet))
     download_json("Download ruling planets (JSON)", "astai-ruling-planets.json", sheet.model_dump_json())
     return sheet
+
+
+def career_worksheet(chart: ChartResponse, consultation: RulingPlanets | None) -> None:
+    if consultation is None:
+        st.info("Choose the time and place in Ruling planets and calculate the consultation to compare its career evidence.")
+        return
+    try:
+        sheet = career_convergence(chart, consultation, st.session_state.get("astai_coordinate_source", "caller_supplied"))
+    except (EphemerisUnavailableError, ValueError) as exc:
+        st.error(str(exc))
+        return
+    st.write(sheet.summary())
+    st.caption(SERVICE_RULE)
+    st.caption(sheet.natal.positions.birth_settings())
+    st.caption(f"{sheet.natal_timezone} · elevation {sheet.natal_elevation_m:g} m · {sheet.natal.positions.settings()}")
+    st.caption(consultation.positions.birth_settings("Consultation"))
+    st.caption(f"{consultation.timezone} · elevation {consultation.elevation_m:g} m · {consultation.positions.settings()}")
+    for message in sheet.omissions:
+        st.info(message)
+    if sheet.cusps:
+        st.subheader("Career cusp sub-lords")
+        st.dataframe([r.columns() for r in sheet.cusps], hide_index=True)
+    if sheet.periods:
+        st.subheader("Period lords and ruling planets")
+        st.caption(sheet.period_settings())
+        st.dataframe([r.columns() for r in sheet.periods], hide_index=True)
+        for row in sheet.periods:
+            p = row.period
+            st.caption(f"{p.level} {p.lord} · {p.start.isoformat()} to {p.end.isoformat()}")
+    if sheet.ad_nets:
+        with st.expander("Antardasha net house grouping (T3)"):
+            st.caption(NET_RULE)
+            st.dataframe([r.columns() for r in sheet.ad_nets], hide_index=True)
+            for row in sheet.ad_nets:
+                st.caption(f"{row.which} · {row.period.start.isoformat()} to {row.period.end.isoformat()}")
+    if sheet.coverage_end:
+        st.caption(f"Audited timeline coverage ends {sheet.coverage_end.isoformat()}.")
+    st.write(f"**Event timing · {sheet.timing_status}**")
+    st.write(sheet.timing_reason)
+    st.caption(sheet.rule_note())
+    inline_download("Download career convergence (PDF)", "astai-kp-career.pdf", "application/pdf", career_convergence_pdf(sheet))
+    download_json("Download career convergence (JSON)", "astai-kp-career.json", sheet.model_dump_json())

@@ -49,6 +49,8 @@ Open **Significators** in the same tab to trace which planets signify each house
 
 Open **Ruling planets** to set the consultation time and location. The five roles, sunrise and Rahu/Ketu links use the Swiss Krishnamurti convention. PDF and JSON downloads are available. The API is `POST /v1/chart/kp/ruling-planets`. [Consultation method and worked example](docs/KP_CONSULTATION.md)
 
+Open **Career convergence** for the natal career cusp sub-lords, running Vimshottari period lords, and their matches to the consultation ruling planets. The worksheet shows supporting and conflicting house evidence and exports as PDF and JSON. [Career comparison and API](docs/KP_CAREER.md)
+
 
 ### Product chart presentation
 
